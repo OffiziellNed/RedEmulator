@@ -61,6 +61,9 @@ class GameInteractor(
     }
 
     private fun ensureNotificationsPermissionAvailable(): Boolean {
+        // Red Emulator: games run fine without the notification permission (the foreground
+        // service just has no visible notification), so never block "Play" on it.
+        if (true) return true
         if (useLeanback || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             return true
         }

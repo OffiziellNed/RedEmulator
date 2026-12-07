@@ -137,6 +137,9 @@ class HomeViewModel(
     }
 
     init {
+        // Red Emulator: load the bundled box art list, then refresh covers.
+        viewModelScope.launch(Dispatchers.IO) { GameCovers.warmUp(appContext) }
+
         // Red Emulator: pull the icon out of PSP/PBP files that do not have one cached yet.
         viewModelScope.launch(Dispatchers.IO) {
             allGames.collect { games ->

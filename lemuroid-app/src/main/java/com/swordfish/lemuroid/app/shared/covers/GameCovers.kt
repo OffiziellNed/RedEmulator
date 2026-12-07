@@ -2,7 +2,6 @@ package com.swordfish.lemuroid.app.shared.covers
 
 import android.content.Context
 import android.net.Uri
-import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +21,7 @@ import java.security.MessageDigest
  */
 object GameCovers {
     private const val THUMBNAILS = "https://thumbnails.libretro.com"
-    private val THUMB_REPLACE = Regex("[&*/:`<>?\\\\|]")
+    private val TRACK_SUFFIX = Regex("\\s*\\(Track \\d+\\)", RegexOption.IGNORE_CASE)
     private val NO_ICON_MARKER = ByteArray(0)
 
     private val iconsVersionState = MutableStateFlow(0)
@@ -35,12 +34,24 @@ object GameCovers {
         game: Game,
     ): List<Any> {
         val list = mutableListOf<Any>()
+        val fileBase = game.fileName.substringBeforeLast('.').replace(TRACK_SUFFIX, "").trim()
+        // Best: libretro box art on GitHub, picked from the bundled list by title or file name.
+        BoxArtIndex.find(game.systemId, game.title, fileBase)?.let { list.add(it) }
+        // Then the icon stored inside the game file (PSP ISO/CSO/PBP, PS1 PBP).
+        iconFile(context, game).takeIf { it.length() > 0 }?.let { list.add(it) }
+        // Last: the URL the scan stored (thumbnails.libretro.com, often refused by the server).
         game.coverFrontUrl
             ?.replace("http://thumbnails.libretro.com", THUMBNAILS)
+            ?.takeIf { it !in list }
             ?.let { list.add(it) }
-        iconFile(context, game).takeIf { it.length() > 0 }?.let { list.add(it) }
-        fileNameBoxArtUrl(game)?.takeIf { it !in list }?.let { list.add(it) }
         return list
+    }
+
+    /** Loads the bundled box art list in the background, then lets images refresh. */
+    suspend fun warmUp(context: Context) {
+        if (BoxArtIndex.isLoaded) return
+        withContext(Dispatchers.IO) { BoxArtIndex.load(context.applicationContext) }
+        iconsVersionState.value = iconsVersionState.value + 1
     }
 
     /** True when the game file may carry an icon we have not cached yet. */
@@ -78,18 +89,6 @@ object GameCovers {
         context: Context,
         game: Game,
     ): File = File(File(context.filesDir, "covers"), sha1(game.fileUri) + ".png")
-
-    private fun fileNameBoxArtUrl(game: Game): String? {
-        val system = runCatching { GameSystem.findById(game.systemId) }.getOrNull() ?: return null
-        val baseName =
-            game.fileName.substringBeforeLast('.')
-                .replace(Regex("\\s*\\(Track \\d+\\)", RegexOption.IGNORE_CASE), "")
-                .trim()
-        if (baseName.isBlank()) return null
-        val thumbName = Uri.encode(baseName.replace(THUMB_REPLACE, "_"))
-        val systemName = Uri.encode(system.libretroFullName)
-        return "$THUMBNAILS/$systemName/Named_Boxarts/$thumbName.png"
-    }
 
     private fun sha1(value: String): String =
         MessageDigest.getInstance("SHA-1")
