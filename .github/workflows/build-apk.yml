@@ -1,0 +1,70 @@
+name: Build Red Emulator APK
+
+# Runs on every push to main/master, on demand (Actions tab -> Run workflow),
+# and on tags like v1.0.0 (which also publishes a GitHub Release with the APK).
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ "v*" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Restore release keystore from secrets
+        env:
+          RED_KEYSTORE_BASE64: ${{ secrets.RED_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$RED_KEYSTORE_BASE64" ]; then
+            echo "$RED_KEYSTORE_BASE64" | base64 -d > release.jks
+            echo "Release keystore found: APK will be signed with your own key."
+          else
+            echo "::warning::No RED_KEYSTORE_BASE64 secret. APK is signed with the public debug key. Add the secret before you rely on updates."
+          fi
+
+      - name: Build APK
+        env:
+          RED_KEYSTORE_PASSWORD: ${{ secrets.RED_KEYSTORE_PASSWORD }}
+          RED_KEY_ALIAS: ${{ secrets.RED_KEY_ALIAS }}
+          RED_KEY_PASSWORD: ${{ secrets.RED_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :lemuroid-app:assembleFreeDynamicRelease --stacktrace
+
+      - name: Rename APK
+        run: |
+          mkdir -p dist
+          cp lemuroid-app/build/outputs/apk/freeDynamic/release/*.apk "dist/RedEmulator-${GITHUB_REF_NAME//\//-}.apk"
+          ls -la dist
+
+      - name: Upload APK (Actions artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: RedEmulator-apk
+          path: dist/*.apk
+
+      - name: Publish GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.apk
+          generate_release_notes: true
