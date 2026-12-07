@@ -55,7 +55,34 @@ class LocalStorageProvider(
     override val enabledByDefault = true
 
     override fun listBaseStorageFiles(): Flow<List<BaseStorageFile>> =
-        walkDirectory(getExternalFolder() ?: directoriesManager.getInternalRomsDirectory())
+        if (AllFilesAccess.isGranted(context)) {
+            // Red Emulator: scan the whole phone (internal storage and SD cards) for PS1/PSP games.
+            walkWholeDevice()
+        } else {
+            walkDirectory(getExternalFolder() ?: directoriesManager.getInternalRomsDirectory())
+        }
+
+    private fun walkWholeDevice(): Flow<List<BaseStorageFile>> =
+        flow {
+            val visited = mutableSetOf<String>()
+            val directories = ArrayDeque(AllFilesAccess.storageRoots(context))
+
+            while (directories.isNotEmpty()) {
+                val directory = directories.removeFirst()
+                val canonical = runCatching { directory.canonicalPath }.getOrNull() ?: continue
+                if (!visited.add(canonical)) continue
+                if (AllFilesAccess.shouldSkipDirectory(directory)) continue
+
+                val children = directory.listFiles()?.filterNot { it.name.startsWith(".") } ?: continue
+                val (newDirectories, newFiles) = children.partition { it.isDirectory }
+                directories.addAll(newDirectories)
+
+                val games = newFiles.filter { AllFilesAccess.isGameFile(it) }
+                if (games.isNotEmpty()) {
+                    emit(games.map { BaseStorageFile(it.name, it.length(), it.toUri(), it.path) })
+                }
+            }
+        }
 
     override fun getStorageFile(baseStorageFile: BaseStorageFile): StorageFile? {
         return DocumentFileParser.parseDocumentFile(context, baseStorageFile)

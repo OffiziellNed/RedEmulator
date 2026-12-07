@@ -71,7 +71,7 @@ object CoverUtils {
 
     fun getFallbackDrawable(context: Context, game: Game): TextDrawable {
         val prefs = SharedPreferencesHelper.getSharedPreferences(context)
-        val isMonochrome = prefs.getBoolean(context.getString(R.string.pref_key_monochrome_icons), true)
+        val isMonochrome = prefs.getBoolean(context.getString(R.string.pref_key_monochrome_icons), false)
         
         val bgColor = if (isMonochrome) {
             0xFF000000.toInt()

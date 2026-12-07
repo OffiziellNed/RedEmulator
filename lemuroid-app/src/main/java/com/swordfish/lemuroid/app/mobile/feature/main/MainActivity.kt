@@ -377,10 +377,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                     }
                 }
 
-                // Overlay the Navigation Bar
-                Box(modifier = Modifier.align(Alignment.BottomCenter)) {
-                    MainNavigationBar(currentRoute, navController)
-                }
+                // Red Emulator: single-page app, so the bottom navigation dock is hidden.
 
                 MainGameContextActions(
                     selectedGameState = selectedGameState,

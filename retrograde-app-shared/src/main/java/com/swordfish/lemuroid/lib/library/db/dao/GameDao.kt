@@ -61,6 +61,10 @@ interface GameDao {
     @Query("SELECT * FROM games WHERE lastPlayedAt IS NULL LIMIT :limit")
     fun selectFirstNotPlayed(limit: Int): Flow<List<Game>>
 
+    // Red Emulator: every game for the single-page library grid.
+    @Query("SELECT * FROM games ORDER BY title ASC, id DESC")
+    fun selectAll(): Flow<List<Game>>
+
     @Query("SELECT * FROM games WHERE systemId = :systemId ORDER BY title ASC, id DESC")
     fun selectBySystem(systemId: String): PagingSource<Int, Game>
 

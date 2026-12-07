@@ -36,6 +36,8 @@ class StorageAccessFrameworkProvider(private val context: Context) : StorageProv
     override val enabledByDefault = true
 
     override fun listBaseStorageFiles(): Flow<List<BaseStorageFile>> {
+        // Red Emulator: the whole-device scan already covers every folder.
+        if (AllFilesAccess.isGranted(context)) return emptyFlow()
         return getExternalFolder()?.let { folder ->
             traverseDirectoryEntries(Uri.parse(folder))
         } ?: emptyFlow()

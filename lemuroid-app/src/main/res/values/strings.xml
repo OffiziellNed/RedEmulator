@@ -1,5 +1,10 @@
 <resources>
-    <string name="title_home">Home</string>
+    <string name="title_home">Red Emulator</string>
+    <string name="red_home_scan">Scan HP</string>
+    <string name="red_home_scanning">Memindai…</string>
+    <string name="red_home_scan_hint">Cari game PS1 &amp; PSP di seluruh penyimpanan HP</string>
+    <string name="red_home_game_count">%1$d game</string>
+    <string name="red_home_empty">Belum ada game. Tekan Scan HP, izinkan akses semua file, dan Red Emulator akan mencari game PS1 &amp; PSP di seluruh HP kamu.</string>
     <string name="title_search">Search</string>
     <string name="title_systems">Systems</string>
     <string name="title_games">Games</string>

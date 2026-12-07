@@ -220,7 +220,7 @@ private fun CustomisationSettings() {
         )
         if (themeSelection.value == 0) { // 0: nothing
             LemuroidSettingsSwitch(
-                state = booleanPreferenceState(R.string.pref_key_monochrome_icons, true),
+                state = booleanPreferenceState(R.string.pref_key_monochrome_icons, false),
                 title = { Text(text = stringResource(id = R.string.settings_title_monochrome_icons)) },
                 subtitle = { Text(text = stringResource(id = R.string.settings_description_monochrome_icons)) },
             )

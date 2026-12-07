@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
 import com.swordfish.lemuroid.app.shared.library.PendingOperationsMonitor
 import com.swordfish.lemuroid.app.shared.settings.StorageFrameworkPickerLauncher
 import com.swordfish.lemuroid.common.coroutines.combine
@@ -66,8 +67,16 @@ class HomeViewModel(
     private val notificationsPermissionEnabledState = MutableStateFlow(true)
     private val uiStates = MutableStateFlow(UIState())
 
+    /** Red Emulator: every game in the library, for the single-page grid. */
+    val allGames: Flow<List<Game>> = retrogradeDb.gameDao().selectAll().flowOn(Dispatchers.IO)
+
     fun getViewStates(): Flow<UIState> {
         return uiStates
+    }
+
+    /** Red Emulator: rebuild the library from every storage volume. */
+    fun scanLibrary(context: Context) {
+        LibraryIndexScheduler.scheduleLibrarySync(context.applicationContext)
     }
 
     fun changeLocalStorageFolder(context: Context) {

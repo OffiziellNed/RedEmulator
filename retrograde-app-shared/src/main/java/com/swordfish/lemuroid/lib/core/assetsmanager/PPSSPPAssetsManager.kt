@@ -26,12 +26,51 @@ class PPSSPPAssetsManager : CoreID.AssetsManager {
             return
         }
 
+        // Red Emulator: use the copy bundled in the APK first, so PSP works offline.
+        val bundled = withContext(Dispatchers.IO) { directoriesManager.openBundledAsset(BUNDLED_ASSETS_NAME) }
+        if (bundled != null) {
+            try {
+                withContext(Dispatchers.IO) {
+                    extractZip(directoriesManager, ZipInputStream(bundled.buffered()), sharedPreferences)
+                }
+                return
+            } catch (e: Throwable) {
+                Timber.e(e, "Bundled PPSSPP assets could not be extracted, downloading instead")
+            }
+        }
+
         try {
             val response = coreUpdaterApi.downloadZip(PPSSPP_ASSETS_URL.toString())
             handleSuccess(directoriesManager, response, sharedPreferences)
         } catch (e: Throwable) {
             getAssetsDirectory(directoriesManager).deleteRecursively()
         }
+    }
+
+    private fun extractZip(
+        directoriesManager: DirectoriesManager,
+        zipInputStream: ZipInputStream,
+        sharedPreferences: SharedPreferences,
+    ) {
+        val coreAssetsDirectory = File(directoriesManager.getSystemDirectory(), PPSSPP_ASSETS_FOLDER_NAME)
+        coreAssetsDirectory.deleteRecursively()
+        coreAssetsDirectory.mkdirs()
+        zipInputStream.use { zis ->
+            while (true) {
+                val entry = zis.nextEntry ?: break
+                val destFile = File(coreAssetsDirectory, entry.name)
+                if (!destFile.canonicalPath.startsWith(coreAssetsDirectory.canonicalPath)) continue
+                if (entry.isDirectory) {
+                    destFile.mkdirs()
+                } else {
+                    destFile.parentFile?.mkdirs()
+                    destFile.outputStream().use { zis.copyTo(it) }
+                }
+            }
+        }
+        sharedPreferences.edit()
+            .putString(PPSSPP_ASSETS_VERSION_KEY, PPSSPP_ASSETS_VERSION)
+            .commit()
     }
 
     private suspend fun handleSuccess(
@@ -96,5 +135,7 @@ class PPSSPPAssetsManager : CoreID.AssetsManager {
         const val PPSSPP_ASSETS_VERSION_KEY = "ppsspp_assets_version_key"
 
         const val PPSSPP_ASSETS_FOLDER_NAME = "PPSSPP"
+
+        const val BUNDLED_ASSETS_NAME = "ppsspp.zip"
     }
 }

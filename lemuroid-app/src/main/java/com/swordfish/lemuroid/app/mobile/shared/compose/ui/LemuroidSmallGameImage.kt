@@ -23,12 +23,12 @@ fun LemuroidSmallGameImage(
     modifier: Modifier = Modifier,
     game: Game,
 ) {
-    val monochromeIcons = booleanPreferenceState(R.string.pref_key_monochrome_icons, true).value
+    val monochromeIcons = booleanPreferenceState(R.string.pref_key_monochrome_icons, false).value
 
     SubcomposeAsyncImage(
         model =
             ImageRequest.Builder(LocalContext.current)
-                .data(game.coverFrontUrl)
+                .data(game.coverFrontUrl?.replace("http://thumbnails.libretro.com", "https://thumbnails.libretro.com"))
                 .build(),
         contentDescription = game.title,
         modifier =

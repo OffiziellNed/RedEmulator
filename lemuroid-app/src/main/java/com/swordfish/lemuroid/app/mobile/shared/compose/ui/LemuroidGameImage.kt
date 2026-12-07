@@ -65,12 +65,12 @@ fun LemuroidGameImage(
     game: Game,
 ) {
     val isGruvbox = LocalAppThemeSettings.current.isGruvbox
-    val monochromeIcons = booleanPreferenceState(R.string.pref_key_monochrome_icons, true).value
+    val monochromeIcons = booleanPreferenceState(R.string.pref_key_monochrome_icons, false).value
 
     SubcomposeAsyncImage(
         model =
             ImageRequest.Builder(LocalContext.current)
-                .data(game.coverFrontUrl)
+                .data(game.coverFrontUrl?.replace("http://thumbnails.libretro.com", "https://thumbnails.libretro.com"))
                 .build(),
         contentDescription = game.title,
         modifier =
@@ -93,7 +93,7 @@ fun DotMatrixPlaceholder(
     showText: Boolean = true
 ) {
     val isGruvbox = LocalAppThemeSettings.current.isGruvbox
-    val isMonochrome = booleanPreferenceState(R.string.pref_key_monochrome_icons, true).value
+    val isMonochrome = booleanPreferenceState(R.string.pref_key_monochrome_icons, false).value
     
     val palette = if (isGruvbox) GruvboxPlaceholderColors else PlaceholderColors
     
