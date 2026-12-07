@@ -20,11 +20,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +49,8 @@ import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.LemuroidGameCard
 import com.swordfish.lemuroid.app.utils.android.ComposableLifecycle
 import com.swordfish.lemuroid.common.displayDetailsSettingsScreen
+import com.swordfish.lemuroid.lib.library.GameSystem
+import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.storage.local.AllFilesAccess
 
@@ -118,6 +124,36 @@ private fun openAllFilesAccessSettings(context: Context) {
         .recoverCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
 }
 
+/** Red Emulator: how the home grid is filtered. */
+private enum class GameFilter { ALL, PS1, PSP }
+
+private fun GameFilter.matches(game: Game): Boolean =
+    when (this) {
+        GameFilter.ALL -> true
+        GameFilter.PS1 -> game.systemId == SystemID.PSX.dbname
+        GameFilter.PSP -> game.systemId == SystemID.PSP.dbname
+    }
+
+@Composable
+private fun sectionTitle(systemId: String): String =
+    when (systemId) {
+        SystemID.PSX.dbname -> stringResource(R.string.red_section_ps1)
+        SystemID.PSP.dbname -> stringResource(R.string.red_section_psp)
+        else -> {
+            // No try/catch around composable calls: resolve the resource id first.
+            val titleResId = runCatching { GameSystem.findById(systemId).titleResId }.getOrNull()
+            if (titleResId != null) stringResource(titleResId) else systemId
+        }
+    }
+
+/** PS1 first, then PSP, then anything else the scan found. */
+private fun systemOrder(systemId: String): Int =
+    when (systemId) {
+        SystemID.PSX.dbname -> 0
+        SystemID.PSP.dbname -> 1
+        else -> 2
+    }
+
 @Composable
 private fun HomeContent(
     modifier: Modifier,
@@ -127,6 +163,13 @@ private fun HomeContent(
     onGameClicked: (Game) -> Unit,
     onGameLongClick: (Game) -> Unit,
 ) {
+    var filterName by rememberSaveable { mutableStateOf(GameFilter.ALL.name) }
+    val filter = GameFilter.valueOf(filterName)
+    val allGames = games.orEmpty()
+    val visibleGames = allGames.filter { filter.matches(it) }
+    val counts =
+        GameFilter.entries.associateWith { f -> allGames.count { f.matches(it) } }
+
     LazyVerticalGrid(
         modifier = modifier.fillMaxSize(),
         columns = GridCells.Adaptive(minSize = 150.dp),
@@ -134,16 +177,26 @@ private fun HomeContent(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
             ScanHeader(
-                gameCount = games?.size ?: 0,
+                gameCount = allGames.size,
                 scanInProgress = scanInProgress,
                 onScanClicked = onScanClicked,
             )
         }
 
+        if (allGames.isNotEmpty()) {
+            item(key = "filters", span = { GridItemSpan(maxLineSpan) }) {
+                FilterRow(
+                    selected = filter,
+                    counts = counts,
+                    onSelected = { filterName = it.name },
+                )
+            }
+        }
+
         if (games != null && games.isEmpty() && !scanInProgress) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     text = stringResource(R.string.red_home_empty),
                     style = MaterialTheme.typography.bodyLarge,
@@ -157,14 +210,75 @@ private fun HomeContent(
             }
         }
 
-        items(games.orEmpty(), key = { it.id }) { game ->
-            LemuroidGameCard(
-                game = game,
-                onClick = { onGameClicked(game) },
-                onLongClick = { onGameLongClick(game) },
+        if (filter == GameFilter.ALL) {
+            // Grouped by system, each with its own title.
+            visibleGames
+                .groupBy { it.systemId }
+                .toSortedMap(compareBy<String>({ systemOrder(it) }, { it }))
+                .forEach { (systemId, systemGames) ->
+                    item(key = "section-$systemId", span = { GridItemSpan(maxLineSpan) }) {
+                        SectionTitle(title = sectionTitle(systemId), count = systemGames.size)
+                    }
+                    gameItems(systemGames, onGameClicked, onGameLongClick)
+                }
+        } else {
+            gameItems(visibleGames, onGameClicked, onGameLongClick)
+        }
+    }
+}
+
+private fun LazyGridScope.gameItems(
+    games: List<Game>,
+    onGameClicked: (Game) -> Unit,
+    onGameLongClick: (Game) -> Unit,
+) {
+    items(games, key = { it.id }) { game ->
+        LemuroidGameCard(
+            game = game,
+            onClick = { onGameClicked(game) },
+            onLongClick = { onGameLongClick(game) },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FilterRow(
+    selected: GameFilter,
+    counts: Map<GameFilter, Int>,
+    onSelected: (GameFilter) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        GameFilter.entries.forEach { f ->
+            val label =
+                when (f) {
+                    GameFilter.ALL -> stringResource(R.string.red_filter_all)
+                    GameFilter.PS1 -> stringResource(R.string.red_filter_ps1)
+                    GameFilter.PSP -> stringResource(R.string.red_filter_psp)
+                }
+            FilterChip(
+                selected = f == selected,
+                onClick = { onSelected(f) },
+                label = { Text("$label (${counts[f] ?: 0})") },
             )
         }
     }
+}
+
+@Composable
+private fun SectionTitle(
+    title: String,
+    count: Int,
+) {
+    Text(
+        text = "$title · $count",
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.padding(top = 8.dp),
+    )
 }
 
 @Composable

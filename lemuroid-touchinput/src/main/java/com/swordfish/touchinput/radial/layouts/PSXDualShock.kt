@@ -37,7 +37,7 @@ fun PadKitScope.PSXDualShockLeft(
         secondaryDials = {
             SecondaryButtonL1()
             SecondaryButtonL2()
-            SecondaryButtonSelect(position = 2)
+            // Red Emulator: SELECT moved to the bottom centre (CenterStartSelect)
             SecondaryButtonMenuPlaceholder(settings)
             SecondaryAnalogLeft()
         },
@@ -93,7 +93,7 @@ fun PadKitScope.PSXDualShockRight(
         secondaryDials = {
             SecondaryButtonR1()
             SecondaryButtonR2()
-            SecondaryButtonStart(position = 2)
+            // Red Emulator: START moved to the bottom centre (CenterStartSelect)
             SecondaryAnalogRight()
             SecondaryButtonMenu(settings)
         },

@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.swordfish.lemuroid.app.shared.covers.GameCovers
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
 import com.swordfish.lemuroid.app.shared.library.PendingOperationsMonitor
 import com.swordfish.lemuroid.app.shared.settings.StorageFrameworkPickerLauncher
@@ -136,6 +137,15 @@ class HomeViewModel(
     }
 
     init {
+        // Red Emulator: pull the icon out of PSP/PBP files that do not have one cached yet.
+        viewModelScope.launch(Dispatchers.IO) {
+            allGames.collect { games ->
+                games
+                    .filter { GameCovers.needsIconExtraction(appContext, it) }
+                    .forEach { GameCovers.extractIcon(appContext, it) }
+            }
+        }
+
         viewModelScope.launch {
             val uiStatesFlow =
                 combine(

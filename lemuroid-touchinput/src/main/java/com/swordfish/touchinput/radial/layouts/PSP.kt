@@ -34,7 +34,7 @@ fun PadKitScope.PSPLeft(
         primaryDial = { LemuroidControlCross(id = Id.DiscreteDirection(ComposeTouchLayouts.MOTION_SOURCE_DPAD)) },
         secondaryDials = {
             SecondaryButtonL()
-            SecondaryButtonSelect(position = 2)
+            // Red Emulator: SELECT moved to the bottom centre (CenterStartSelect)
             SecondaryButtonMenuPlaceholder(settings)
             SecondaryAnalogLeft()
         },
@@ -89,7 +89,7 @@ fun PadKitScope.PSPRight(
         },
         secondaryDials = {
             SecondaryButtonR()
-            SecondaryButtonStart(position = 2)
+            // Red Emulator: START moved to the bottom centre (CenterStartSelect)
             Box(
                 modifier =
                     Modifier

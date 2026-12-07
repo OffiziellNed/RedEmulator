@@ -1,5 +1,8 @@
 package com.swordfish.lemuroid.app.mobile.feature.game
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.swordfish.touchinput.radial.layouts.shared.CenterStartSelect
+import com.swordfish.touchinput.radial.settings.TouchControllerID
 import android.graphics.RectF
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -219,6 +222,28 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     }
                 }
             }
+
+            // Red Emulator: START and SELECT at the bottom centre for PlayStation pads.
+            val showCenterStartSelect =
+                touchControllerSettings != null &&
+                    currentControllerConfig != null &&
+                    touchControlsVisibleState.value &&
+                    !touchControllerSettings.oneHandedMode &&
+                    currentControllerConfig.touchControllerID in CENTER_START_SELECT_PADS
+            if (showCenterStartSelect) {
+                CompositionLocalProvider(LocalLemuroidPadTheme provides LemuroidPadTheme()) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .navigationBarsPadding()
+                                .padding(bottom = 12.dp),
+                        contentAlignment = Alignment.BottomCenter,
+                    ) {
+                        CenterStartSelect()
+                    }
+                }
+            }
         }
 
         val isLoading =
@@ -236,6 +261,10 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
         }
     }
 }
+
+/** Red Emulator: pads whose START/SELECT sit at the bottom centre instead of on the dials. */
+private val CENTER_START_SELECT_PADS =
+    setOf(TouchControllerID.PSX, TouchControllerID.PSX_DUALSHOCK, TouchControllerID.PSP)
 
 @Composable
 private fun PadContainer(modifier: Modifier = Modifier) {

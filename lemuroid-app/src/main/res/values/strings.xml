@@ -1,6 +1,11 @@
 <resources>
     <string name="title_home">Red Emulator</string>
     <string name="red_home_scan">Scan HP</string>
+    <string name="red_filter_all">Semua</string>
+    <string name="red_filter_ps1">PS1</string>
+    <string name="red_filter_psp">PSP</string>
+    <string name="red_section_ps1">PlayStation 1</string>
+    <string name="red_section_psp">PlayStation Portable</string>
     <string name="red_home_scanning">Memindai…</string>
     <string name="red_home_scan_hint">Cari game PS1 &amp; PSP di seluruh penyimpanan HP</string>
     <string name="red_home_game_count">%1$d game</string>

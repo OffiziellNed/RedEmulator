@@ -67,20 +67,14 @@ fun LemuroidGameImage(
     val isGruvbox = LocalAppThemeSettings.current.isGruvbox
     val monochromeIcons = booleanPreferenceState(R.string.pref_key_monochrome_icons, false).value
 
-    SubcomposeAsyncImage(
-        model =
-            ImageRequest.Builder(LocalContext.current)
-                .data(game.coverFrontUrl?.replace("http://thumbnails.libretro.com", "https://thumbnails.libretro.com"))
-                .build(),
-        contentDescription = game.title,
+    GameCoverImage(
         modifier =
             modifier
                 .fillMaxWidth()
                 .aspectRatio(1.0f),
-        contentScale = ContentScale.Crop,
+        game = game,
         colorFilter = if (monochromeIcons && !isGruvbox) ColorFilter.colorMatrix(grayscaleMatrix) else null,
-        loading = { DotMatrixPlaceholder(game, fontSize = 48.sp) },
-        error = { DotMatrixPlaceholder(game, fontSize = 48.sp) },
+        placeholder = { DotMatrixPlaceholder(game, fontSize = 48.sp) },
     )
 }
 

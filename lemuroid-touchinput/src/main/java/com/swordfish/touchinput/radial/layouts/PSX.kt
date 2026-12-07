@@ -35,7 +35,7 @@ fun PadKitScope.PSXLeft(
         secondaryDials = {
             SecondaryButtonL1()
             SecondaryButtonL2()
-            SecondaryButtonSelect(position = 2)
+            // Red Emulator: SELECT moved to the bottom centre (CenterStartSelect)
             SecondaryButtonMenuPlaceholder(settings)
         },
     )
@@ -90,7 +90,7 @@ fun PadKitScope.PSXRight(
         secondaryDials = {
             SecondaryButtonR1()
             SecondaryButtonR2()
-            SecondaryButtonStart(position = 2)
+            // Red Emulator: START moved to the bottom centre (CenterStartSelect)
             SecondaryButtonMenu(settings)
         },
     )

@@ -25,31 +25,19 @@ fun LemuroidSmallGameImage(
 ) {
     val monochromeIcons = booleanPreferenceState(R.string.pref_key_monochrome_icons, false).value
 
-    SubcomposeAsyncImage(
-        model =
-            ImageRequest.Builder(LocalContext.current)
-                .data(game.coverFrontUrl?.replace("http://thumbnails.libretro.com", "https://thumbnails.libretro.com"))
-                .build(),
-        contentDescription = game.title,
+    GameCoverImage(
         modifier =
             modifier
                 .fillMaxWidth()
                 .aspectRatio(1.0f),
-        contentScale = ContentScale.Crop,
+        game = game,
         colorFilter = if (monochromeIcons) ColorFilter.colorMatrix(grayscaleMatrix) else null,
-        loading = { 
+        placeholder = {
             DotMatrixPlaceholder(
-                game = game, 
+                game = game,
                 fontSize = 14.sp,
-                backgroundColor = Color.Transparent 
-            ) 
-        },
-        error = { 
-            DotMatrixPlaceholder(
-                game = game, 
-                fontSize = 14.sp,
-                backgroundColor = Color.Transparent 
-            ) 
+                backgroundColor = Color.Transparent,
+            )
         },
     )
 }
