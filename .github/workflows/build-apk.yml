@@ -53,7 +53,7 @@ jobs:
       - name: Rename APK
         run: |
           mkdir -p dist
-          cp lemuroid-app/build/outputs/apk/freeDynamic/release/*.apk "dist/RedEmulator-${GITHUB_REF_NAME//\//-}.apk"
+          cp lemuroid-app/build/outputs/apk/freeDynamic/release/*.apk dist/RedEmulator.apk
           ls -la dist
 
       - name: Upload APK (Actions artifact)
@@ -62,9 +62,16 @@ jobs:
           name: RedEmulator-apk
           path: dist/*.apk
 
-      - name: Publish GitHub Release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      # Every build on main becomes the latest GitHub Release, so this link always
+      # gives the newest APK (no login, no zip):
+      # https://github.com/OffiziellNed/RedEmulator/releases/latest/download/RedEmulator.apk
+      - name: Publish GitHub Release
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.apk
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('build-{0}', github.run_number) }}
+          name: Red Emulator (build ${{ github.run_number }})
+          target_commitish: ${{ github.sha }}
+          files: dist/RedEmulator.apk
+          make_latest: true
           generate_release_notes: true
