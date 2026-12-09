@@ -11,7 +11,10 @@ import okhttp3.Response
  * Both sites put a web page in front of the file; this reads that page the way a browser would.
  * If they change their pages, this is the part that needs updating.
  */
-class LinkResolver(private val client: OkHttpClient) {
+class LinkResolver(
+    private val client: OkHttpClient,
+    private val context: android.content.Context? = null,
+) {
     /** The link itself is wrong (private, deleted, not recognised): retrying will not help. */
     class LinkException(message: String) : Exception(message)
 
@@ -163,24 +166,54 @@ class LinkResolver(private val client: OkHttpClient) {
         Regex("href=\"([^\"]+)\"[^>]*id=\"downloadButton\"").findAll(html).forEach { candidates += it.groupValues[1] }
         Regex("(https?://download[0-9]*\\.mediafire\\.com/[^\"'\\s<>]+)").findAll(html).forEach { candidates += it.groupValues[1] }
 
-        val direct =
+        val clean =
             candidates
                 .map { it.replace("&amp;", "&").trim() }
                 .map { if (it.startsWith("//")) "https:$it" else it }
-                .firstOrNull { it.startsWith("http://") || it.startsWith("https://") }
-                ?: throw LinkException(
-                    if (html.contains("File Removed", true) || html.contains("deleted", true)) {
-                        "File Mediafire ini sudah dihapus atau tidak tersedia."
-                    } else {
-                        "Tidak menemukan tombol download di halaman Mediafire: $url"
-                    },
-                )
-        val response = request(direct)
-        if (response.isHtml()) {
+                .filter { it.startsWith("http://") || it.startsWith("https://") }
+                .filterNot { it.contains("www.mediafire.com/file/") || it.contains("www.mediafire.com/?") }
+                .distinct()
+
+        // 1) Try every address found on the page, as if clicked from that page.
+        for (candidate in clean) {
+            val response =
+                runCatching {
+                    client.newCall(
+                        Request.Builder()
+                            .url(candidate)
+                            .header("User-Agent", USER_AGENT)
+                            .header("Referer", url)
+                            .build(),
+                    ).execute()
+                }.getOrNull() ?: continue
+            if (response.isSuccessful && !response.isHtml()) return response
             response.close()
-            throw LinkException("Mediafire tidak memberikan file.")
         }
-        return response.ensureOk()
+
+        // 2) Let the page run in an invisible browser and catch the real download.
+        val ctx = context
+        if (ctx != null) {
+            val direct = kotlinx.coroutines.runBlocking { MediafireWebView.resolve(ctx, url) }
+            if (direct != null) {
+                val builder =
+                    Request.Builder()
+                        .url(direct.url)
+                        .header("User-Agent", direct.userAgent)
+                        .header("Referer", url)
+                direct.cookies?.let { builder.header("Cookie", it) }
+                val response = client.newCall(builder.build()).execute()
+                if (response.isSuccessful && !response.isHtml()) return response
+                response.close()
+            }
+        }
+
+        when {
+            html.contains("File Removed", true) || html.contains("has been removed", true) ->
+                throw LinkException("File Mediafire ini sudah dihapus atau tidak tersedia.")
+            html.contains("password", true) && html.contains("protected", true) ->
+                throw LinkException("File Mediafire ini dikunci password.")
+            else -> throw RetryLater("Mediafire tidak memberikan file. Dicoba lagi otomatis.")
+        }
     }
 
     private fun Response.isHtml() = header("Content-Type").orEmpty().contains("text/html", ignoreCase = true)

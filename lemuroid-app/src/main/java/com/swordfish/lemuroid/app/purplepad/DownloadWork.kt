@@ -58,7 +58,7 @@ class DownloadWork(context: Context, params: WorkerParameters) : CoroutineWorker
                     .followRedirects(true)
                     .retryOnConnectionFailure(true)
                     .build()
-            val resolver = LinkResolver(client)
+            val resolver = LinkResolver(client, applicationContext)
             val root = downloadFolder()
             root.mkdirs()
             var anyDownloaded = false
