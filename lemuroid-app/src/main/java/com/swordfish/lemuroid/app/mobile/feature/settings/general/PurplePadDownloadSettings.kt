@@ -54,10 +54,13 @@ fun PurplePadDownloadSettings() {
         remember {
             WorkManager.getInstance(context.applicationContext)
                 .getWorkInfosForUniqueWorkFlow(DownloadWork.UNIQUE_NAME)
-                .map { it.lastOrNull() }
         }
-    val info by workFlow.collectAsState(initial = null)
-    val running = info?.state == WorkInfo.State.RUNNING || info?.state == WorkInfo.State.ENQUEUED
+    val infos by workFlow.collectAsState(initial = emptyList())
+    val current = infos.firstOrNull { it.state == WorkInfo.State.RUNNING }
+    val waiting = infos.count { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+    val finished = infos.filter { it.state == WorkInfo.State.SUCCEEDED || it.state == WorkInfo.State.CANCELLED }
+    val running = current != null || waiting > 0
+    val pastedLinks = DownloadWork.links(link)
 
     LemuroidCardSettingsGroup(
         title = { Text(text = "Download") },
@@ -67,7 +70,8 @@ fun PurplePadDownloadSettings() {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = "Tempel link Google Drive atau Mediafire. File disimpan di folder PurplePad lalu langsung masuk daftar game.",
+                text = "Tempel link Google Drive (file atau folder) atau Mediafire. Boleh beberapa link sekaligus, satu per baris. " +
+                    "Isi folder Drive disimpan di PurplePad/<nama folder> lalu langsung masuk daftar game.",
                 fontSize = 12.sp,
                 color = PurplePadMuted,
             )
@@ -75,11 +79,16 @@ fun PurplePadDownloadSettings() {
                 value = link,
                 onValueChange = { link = it },
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
+                minLines = 1,
+                maxLines = 4,
                 placeholder = { Text("https://drive.google.com/…") },
                 shape = RoundedCornerShape(14.dp),
                 trailingIcon = {
-                    IconButton(onClick = { clipboard.getText()?.text?.let { link = it.trim() } }) {
+                    IconButton(onClick = {
+                        clipboard.getText()?.text?.let { pasted ->
+                            link = if (link.isBlank()) pasted.trim() else link.trimEnd() + "\n" + pasted.trim()
+                        }
+                    }) {
                         Icon(Icons.Filled.ContentPaste, contentDescription = "Tempel", tint = PurplePadLavender)
                     }
                 },
@@ -92,21 +101,28 @@ fun PurplePadDownloadSettings() {
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(
-                    enabled = link.isNotBlank() && !running,
+                    enabled = pastedLinks.isNotEmpty(),
                     onClick = {
-                        DownloadWork.enqueue(context, link.trim())
+                        pastedLinks.forEach { DownloadWork.enqueue(context, it) }
                         link = ""
                     },
                     shape = RoundedCornerShape(22.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = PurplePadPurple, contentColor = Color.White),
-                ) { Text("Download", fontWeight = FontWeight.Bold) }
+                ) {
+                    Text(
+                        if (pastedLinks.size > 1) "Download ${pastedLinks.size} link" else if (running) "Tambah ke antrean" else "Download",
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
                 if (running) {
                     OutlinedButton(onClick = { DownloadWork.cancel(context) }, shape = RoundedCornerShape(22.dp)) {
-                        Text("Batal", color = PurplePadLavender)
+                        Text("Batalkan semua", color = PurplePadLavender)
                     }
                 }
             }
-            DownloadStatus(info)
+            if (current != null) DownloadStatus(current)
+            if (waiting > 0) Text("$waiting link menunggu di antrean", fontSize = 12.sp, color = PurplePadMuted)
+            if (current == null) finished.takeLast(3).forEach { DownloadStatus(it) }
         }
 
         LemuroidSettingsSwitch(
@@ -125,19 +141,26 @@ fun PurplePadDownloadSettings() {
 const val PREF_AUTO_CHEATS = "purplepad_auto_cheats"
 
 @Composable
-private fun DownloadStatus(info: WorkInfo?) {
-    if (info == null) return
+private fun DownloadStatus(info: WorkInfo) {
     when (info.state) {
-        WorkInfo.State.ENQUEUED -> Text("Menunggu…", fontSize = 13.sp, color = PurplePadMuted)
         WorkInfo.State.RUNNING -> {
             val progress = info.progress
             val name = progress.getString(DownloadWork.KEY_NAME) ?: "Membaca link…"
             val done = progress.getLong(DownloadWork.KEY_DONE, 0)
             val total = progress.getLong(DownloadWork.KEY_TOTAL, -1)
             val speed = progress.getLong(DownloadWork.KEY_SPEED, 0)
+            val index = progress.getInt(DownloadWork.KEY_INDEX, 0)
+            val count = progress.getInt(DownloadWork.KEY_COUNT, 0)
             val extracting = progress.getBoolean(DownloadWork.KEY_EXTRACTING, false)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+                Text(
+                    text = if (count > 1) "File $index dari $count · $name" else name,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
                 if (extracting) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = PurplePadLavender)
                     Text("Mengekstrak…", fontSize = 12.sp, color = PurplePadMuted)
@@ -148,7 +171,7 @@ private fun DownloadStatus(info: WorkInfo?) {
                         color = PurplePadLavender,
                     )
                     Text(
-                        "${DownloadWork.formatBytes(done)} / ${DownloadWork.formatBytes(total)} · ${DownloadWork.formatBytes(speed)}/s",
+                        "${(done * 100 / total)}% · ${DownloadWork.formatBytes(done)} / ${DownloadWork.formatBytes(total)} · ${DownloadWork.formatBytes(speed)}/s",
                         fontSize = 12.sp,
                         color = PurplePadMuted,
                     )
@@ -158,19 +181,17 @@ private fun DownloadStatus(info: WorkInfo?) {
                 }
             }
         }
-        WorkInfo.State.SUCCEEDED ->
-            Text(
-                "Selesai: ${info.outputData.getString(DownloadWork.KEY_NAME).orEmpty()} (ada di folder PurplePad, library diperbarui)",
-                fontSize = 13.sp,
-                color = PurplePadLavender,
-            )
-        WorkInfo.State.FAILED ->
-            Text(
-                info.outputData.getString(DownloadWork.KEY_ERROR) ?: "Download gagal.",
-                fontSize = 13.sp,
-                color = Color(0xFFFF8A80),
-            )
+        WorkInfo.State.SUCCEEDED -> {
+            val name = info.outputData.getString(DownloadWork.KEY_NAME)
+            val error = info.outputData.getString(DownloadWork.KEY_ERROR)
+            if (name != null) {
+                Text("Selesai: $name", fontSize = 13.sp, color = PurplePadLavender)
+            }
+            if (error != null) {
+                Text(error, fontSize = 13.sp, color = Color(0xFFFF8A80))
+            }
+        }
         WorkInfo.State.CANCELLED -> Text("Download dibatalkan.", fontSize = 13.sp, color = PurplePadMuted)
-        WorkInfo.State.BLOCKED -> Unit
+        else -> Unit
     }
 }

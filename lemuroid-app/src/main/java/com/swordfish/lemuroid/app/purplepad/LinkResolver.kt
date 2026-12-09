@@ -78,6 +78,75 @@ class LinkResolver(private val client: OkHttpClient) {
         return second.ensureOk()
     }
 
+    // ------------------------------------------------------------------ Google Drive folders
+
+    data class DriveFile(
+        val id: String,
+        val name: String,
+        /** Sub-folders inside the shared folder, e.g. "Disc 2", or "" for the top level. */
+        val relativeDir: String,
+    )
+
+    data class DriveFolder(val name: String, val files: List<DriveFile>)
+
+    /** Lists every file of a public Drive folder, going into sub-folders (a few levels deep). */
+    fun listDriveFolder(folderId: String): DriveFolder {
+        val top = readFolderPage(folderId)
+        val files = mutableListOf<DriveFile>()
+        fun walk(
+            page: FolderPage,
+            dir: String,
+            depth: Int,
+        ) {
+            page.files.forEach { (id, name) -> files += DriveFile(id, safeName(name), dir) }
+            if (depth >= 4) return
+            page.folders.forEach { (id, name) ->
+                val sub = runCatching { readFolderPage(id) }.getOrNull() ?: return@forEach
+                walk(sub, if (dir.isEmpty()) safeName(name) else "$dir/${safeName(name)}", depth + 1)
+            }
+        }
+        walk(top, "", 0)
+        return DriveFolder(safeName(top.title.ifBlank { folderId }), files)
+    }
+
+    private class FolderPage(
+        val title: String,
+        val files: List<Pair<String, String>>,
+        val folders: List<Pair<String, String>>,
+    )
+
+    private fun readFolderPage(folderId: String): FolderPage {
+        val html =
+            request("https://drive.google.com/embeddedfolderview?id=$folderId").use { response ->
+                if (response.code == 404) throw LinkException("Folder Google Drive tidak ditemukan.")
+                response.body?.string().orEmpty()
+            }
+        val entry =
+            Regex(
+                "<div class=\"flip-entry\" id=\"entry-([A-Za-z0-9_-]+)\"[\\s\\S]*?<a href=\"([^\"]+)\"[\\s\\S]*?<div class=\"flip-entry-title\">([\\s\\S]*?)</div>",
+            )
+        val files = mutableListOf<Pair<String, String>>()
+        val folders = mutableListOf<Pair<String, String>>()
+        entry.findAll(html).forEach { m ->
+            val id = m.groupValues[1]
+            val name = unescape(m.groupValues[3]).trim()
+            if (m.groupValues[2].contains("/folders/")) folders += id to name else files += id to name
+        }
+        if (files.isEmpty() && folders.isEmpty() &&
+            (html.contains("ServiceLogin") || html.contains("accounts.google.com"))
+        ) {
+            throw LinkException("Folder Google Drive ini privat. Bagikan sebagai \"Siapa saja yang memiliki link\".")
+        }
+        val title = Regex("<title>([\\s\\S]*?)</title>").find(html)?.groupValues?.get(1)?.let { unescape(it).trim() }.orEmpty()
+        return FolderPage(title.removeSuffix(" - Google Drive").trim(), files, folders)
+    }
+
+    private fun unescape(text: String): String =
+        androidx.core.text.HtmlCompat.fromHtml(text, androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY).toString()
+
+    /** Opens one Drive file by its id. */
+    fun openDriveFile(id: String): Response = openGoogleDrive("https://drive.google.com/file/d/$id/view")
+
     // ------------------------------------------------------------------ Mediafire
 
     private fun openMediafire(url: String): Response {
@@ -111,6 +180,16 @@ class LinkResolver(private val client: OkHttpClient) {
     companion object {
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
+
+        /** Id of a Google Drive folder link, or null when [link] is not one. */
+        fun driveFolderId(link: String): String? {
+            val url = link.trim()
+            if (!url.contains("drive.google.com")) return null
+            return Regex("/folders/([A-Za-z0-9_-]{10,})").find(url)?.groupValues?.get(1)
+                ?: if (url.contains("embeddedfolderview")) Regex("[?&]id=([A-Za-z0-9_-]{10,})").find(url)?.groupValues?.get(1) else null
+        }
+
+        fun safeName(name: String): String = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.').ifEmpty { "download" }
 
         /** File name from Content-Disposition, else from the URL. */
         fun fileName(response: Response): String {

@@ -30,11 +30,16 @@ import java.util.concurrent.TimeUnit
  * unpacks zip/7z/rar if asked, then rescans the library.
  */
 class DownloadWork(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    /** Thrown when the user cancels: stops the whole job. */
+    private class Cancelled : Exception()
+
+    // Each link in the queue always ends "successfully" (with an error message when it went wrong),
+    // so one bad link does not cancel the links queued after it.
     override suspend fun doWork(): Result =
         withContext(Dispatchers.IO) {
-            val link = inputData.getString(KEY_URL) ?: return@withContext Result.failure()
+            val link = inputData.getString(KEY_URL) ?: return@withContext Result.success()
             if (!AllFilesAccess.isGranted(applicationContext)) {
-                return@withContext fail("Izinkan \"akses semua file\" dulu: tekan Scan HP di halaman depan.")
+                return@withContext done(error = "Izinkan \"akses semua file\" dulu: tekan Scan HP di halaman depan.")
             }
 
             runCatching { setForeground(foregroundInfo("Menyiapkan download…", 0, 0)) }
@@ -45,88 +50,154 @@ class DownloadWork(context: Context, params: WorkerParameters) : CoroutineWorker
                     .readTimeout(60, TimeUnit.SECONDS)
                     .followRedirects(true)
                     .build()
-
-            val folder = downloadFolder()
-            folder.mkdirs()
+            val resolver = LinkResolver(client)
+            val root = downloadFolder()
+            root.mkdirs()
 
             try {
-                val response = LinkResolver(client).open(link)
-                val name = LinkResolver.fileName(response)
-                val target = uniqueFile(folder, name)
-                val part = File(folder, target.name + ".part")
-                val total = response.body?.contentLength() ?: -1L
-
-                response.use {
-                    val body = it.body ?: throw LinkResolver.LinkException("File kosong.")
-                    body.byteStream().use { input ->
-                        part.outputStream().use { output ->
-                            val buffer = ByteArray(256 * 1024)
-                            var done = 0L
-                            var lastUpdate = 0L
-                            var lastBytes = 0L
-                            while (true) {
-                                if (isStopped) {
-                                    part.delete()
-                                    return@withContext Result.failure(workDataOf(KEY_ERROR to "Download dibatalkan."))
-                                }
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                output.write(buffer, 0, read)
-                                done += read
-                                val now = System.currentTimeMillis()
-                                if (now - lastUpdate > 700) {
-                                    val speed = if (lastUpdate == 0L) 0L else (done - lastBytes) * 1000 / (now - lastUpdate)
-                                    lastUpdate = now
-                                    lastBytes = done
-                                    setProgress(
-                                        workDataOf(
-                                            KEY_NAME to target.name,
-                                            KEY_DONE to done,
-                                            KEY_TOTAL to total,
-                                            KEY_SPEED to speed,
-                                        ),
-                                    )
-                                    updateNotification(target.name, done, total)
-                                }
-                            }
-                        }
-                    }
+                val folderId = LinkResolver.driveFolderId(link)
+                if (folderId != null) {
+                    downloadDriveFolder(resolver, folderId, root)
+                } else {
+                    val response = resolver.open(link)
+                    val name = LinkResolver.fileName(response)
+                    val file = save(response, root, name, 1, 1)
+                    val result = extractIfWanted(file)
+                    LibraryIndexScheduler.scheduleLibrarySync(applicationContext)
+                    done(name = result.name)
                 }
-                part.renameTo(target)
-
-                var resultName = target.name
-                val autoExtract =
-                    SharedPreferencesHelper.getSharedPreferences(applicationContext)
-                        .getBoolean(PREF_AUTO_EXTRACT, true)
-                if (autoExtract && ArchiveExtractor.isArchive(target)) {
-                    setProgress(workDataOf(KEY_NAME to target.name, KEY_EXTRACTING to true))
-                    updateNotification("Mengekstrak ${target.name}…", 0, 0)
-                    val destination = uniqueFile(folder, target.nameWithoutExtension)
-                    try {
-                        ArchiveExtractor.extract(target, destination)
-                        target.delete()
-                        resultName = destination.name
-                    } catch (e: Throwable) {
-                        Timber.e(e, "Extraction failed")
-                        destination.deleteRecursively()
-                        return@withContext fail("Download selesai, tapi arsip gagal diekstrak (${e.javaClass.simpleName}). File arsip tetap disimpan.")
-                    }
-                }
-
-                LibraryIndexScheduler.scheduleLibrarySync(applicationContext)
-                NotificationManagerCompat.from(applicationContext).cancel(NOTIFICATION_ID)
-                Result.success(workDataOf(KEY_NAME to resultName))
+            } catch (e: Cancelled) {
+                done(error = "Download dibatalkan.")
             } catch (e: LinkResolver.LinkException) {
-                fail(e.message ?: "Link tidak bisa diunduh.")
+                done(error = e.message ?: "Link tidak bisa diunduh.")
             } catch (e: Exception) {
                 Timber.e(e, "Download failed")
-                fail("Download gagal: ${e.message ?: e.javaClass.simpleName}")
+                done(error = "Download gagal: ${e.message ?: e.javaClass.simpleName}")
             }
         }
 
-    private fun fail(message: String): Result {
+    /** Every file of a public Drive folder goes into PurplePad/<folder name>/, sub-folders kept. */
+    private suspend fun downloadDriveFolder(
+        resolver: LinkResolver,
+        folderId: String,
+        root: File,
+    ): Result {
+        setProgress(workDataOf(KEY_NAME to "Membaca isi folder…"))
+        val folder = resolver.listDriveFolder(folderId)
+        if (folder.files.isEmpty()) throw LinkResolver.LinkException("Folder \"${folder.name}\" kosong atau tidak bisa dibaca.")
+
+        val base = File(root, folder.name)
+        val failed = mutableListOf<String>()
+        folder.files.forEachIndexed { index, item ->
+            if (isStopped) throw Cancelled()
+            val dir = if (item.relativeDir.isEmpty()) base else File(base, item.relativeDir)
+            dir.mkdirs()
+            val existing = File(dir, item.name)
+            if (existing.exists() && existing.length() > 0) return@forEachIndexed // already downloaded earlier
+            try {
+                val response = resolver.openDriveFile(item.id)
+                val file = save(response, dir, item.name, index + 1, folder.files.size, replaceExisting = true)
+                extractIfWanted(file)
+            } catch (e: Cancelled) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "Folder file failed: ${item.name}")
+                failed += item.name
+            }
+        }
+        LibraryIndexScheduler.scheduleLibrarySync(applicationContext)
+        val ok = folder.files.size - failed.size
+        return done(
+            name = "${folder.name} ($ok/${folder.files.size} file)",
+            error = if (failed.isEmpty()) null else "Gagal: ${failed.take(3).joinToString()}${if (failed.size > 3) " +${failed.size - 3} lagi" else ""}",
+        )
+    }
+
+    /** Streams [response] into [dir]/[name] with progress. */
+    private suspend fun save(
+        response: okhttp3.Response,
+        dir: File,
+        name: String,
+        index: Int,
+        count: Int,
+        replaceExisting: Boolean = false,
+    ): File {
+        val target = if (replaceExisting) File(dir, name) else uniqueFile(dir, name)
+        val part = File(dir, target.name + ".part")
+        val total = response.body?.contentLength() ?: -1L
+        response.use {
+            val body = it.body ?: throw LinkResolver.LinkException("File kosong.")
+            body.byteStream().use { input ->
+                part.outputStream().use { output ->
+                    val buffer = ByteArray(256 * 1024)
+                    var done = 0L
+                    var lastUpdate = 0L
+                    var lastBytes = 0L
+                    while (true) {
+                        if (isStopped) {
+                            part.delete()
+                            throw Cancelled()
+                        }
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        done += read
+                        val now = System.currentTimeMillis()
+                        if (now - lastUpdate > 700) {
+                            val speed = if (lastUpdate == 0L) 0L else (done - lastBytes) * 1000 / (now - lastUpdate)
+                            lastUpdate = now
+                            lastBytes = done
+                            setProgress(
+                                workDataOf(
+                                    KEY_NAME to target.name,
+                                    KEY_DONE to done,
+                                    KEY_TOTAL to total,
+                                    KEY_SPEED to speed,
+                                    KEY_INDEX to index,
+                                    KEY_COUNT to count,
+                                ),
+                            )
+                            val title = if (count > 1) "($index/$count) ${target.name}" else target.name
+                            updateNotification(title, done, total)
+                        }
+                    }
+                }
+            }
+        }
+        if (target.exists()) target.delete()
+        part.renameTo(target)
+        return target
+    }
+
+    /** Unpacks zip/7z/rar next to the archive when the setting is on. Returns what to report. */
+    private suspend fun extractIfWanted(file: File): File {
+        val autoExtract =
+            SharedPreferencesHelper.getSharedPreferences(applicationContext)
+                .getBoolean(PREF_AUTO_EXTRACT, true)
+        if (!autoExtract || !ArchiveExtractor.isArchive(file)) return file
+        setProgress(workDataOf(KEY_NAME to file.name, KEY_EXTRACTING to true))
+        updateNotification("Mengekstrak ${file.name}…", 0, 0)
+        val destination = uniqueFile(file.parentFile!!, file.nameWithoutExtension)
+        return try {
+            ArchiveExtractor.extract(file, destination)
+            file.delete()
+            destination
+        } catch (e: Throwable) {
+            Timber.e(e, "Extraction failed")
+            destination.deleteRecursively()
+            throw LinkResolver.LinkException("Arsip ${file.name} gagal diekstrak (${e.javaClass.simpleName}). File arsip tetap disimpan.")
+        }
+    }
+
+    private fun done(
+        name: String? = null,
+        error: String? = null,
+    ): Result {
         NotificationManagerCompat.from(applicationContext).cancel(NOTIFICATION_ID)
-        return Result.failure(workDataOf(KEY_ERROR to message))
+        val data = mutableListOf<Pair<String, Any?>>(KEY_URL to inputData.getString(KEY_URL))
+        if (name != null) data += KEY_NAME to name
+        if (error != null) data += KEY_ERROR to error
+        return Result.success(workDataOf(*data.toTypedArray()))
     }
 
     private fun uniqueFile(
@@ -194,6 +265,8 @@ class DownloadWork(context: Context, params: WorkerParameters) : CoroutineWorker
         const val KEY_SPEED = "speed"
         const val KEY_ERROR = "error"
         const val KEY_EXTRACTING = "extracting"
+        const val KEY_INDEX = "index"
+        const val KEY_COUNT = "count"
         const val PREF_AUTO_EXTRACT = "purplepad_auto_extract"
         private const val CHANNEL_ID = "purplepad_downloads"
         private const val NOTIFICATION_ID = 7301
@@ -201,6 +274,7 @@ class DownloadWork(context: Context, params: WorkerParameters) : CoroutineWorker
         @Suppress("DEPRECATION")
         fun downloadFolder(): File = File(Environment.getExternalStorageDirectory(), "PurplePad")
 
+        /** Adds a link to the end of the queue; links are downloaded one after another. */
         fun enqueue(
             context: Context,
             url: String,
@@ -208,12 +282,17 @@ class DownloadWork(context: Context, params: WorkerParameters) : CoroutineWorker
             WorkManager.getInstance(context.applicationContext)
                 .enqueueUniqueWork(
                     UNIQUE_NAME,
-                    ExistingWorkPolicy.REPLACE,
+                    ExistingWorkPolicy.APPEND_OR_REPLACE,
                     OneTimeWorkRequestBuilder<DownloadWork>()
                         .setInputData(workDataOf(KEY_URL to url))
+                        .addTag(UNIQUE_NAME)
                         .build(),
                 )
         }
+
+        /** Splits pasted text into links (one per line or separated by spaces). */
+        fun links(text: String): List<String> =
+            Regex("https?://\\S+").findAll(text).map { it.value.trimEnd(',', ';', ')') }.distinct().toList()
 
         fun cancel(context: Context) {
             WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_NAME)
