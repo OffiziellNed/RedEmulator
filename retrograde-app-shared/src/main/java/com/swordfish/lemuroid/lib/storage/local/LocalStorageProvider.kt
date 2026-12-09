@@ -66,9 +66,16 @@ class LocalStorageProvider(
         flow {
             val visited = mutableSetOf<String>()
             val directories = ArrayDeque(AllFilesAccess.storageRoots(context))
+            val found = mutableListOf<List<BaseStorageFile>>()
+            var walked = 0
 
+            // Walk everything first (so the total is known for the percentage), then hand the games over.
             while (directories.isNotEmpty()) {
                 val directory = directories.removeFirst()
+                walked++
+                if (walked % 50 == 0) {
+                    com.swordfish.lemuroid.lib.library.ScanProgress.walking(walked.toFloat() / (walked + directories.size))
+                }
                 val canonical = runCatching { directory.canonicalPath }.getOrNull() ?: continue
                 if (!visited.add(canonical)) continue
                 if (AllFilesAccess.shouldSkipDirectory(directory)) continue
@@ -79,9 +86,11 @@ class LocalStorageProvider(
 
                 val games = newFiles.filter { AllFilesAccess.isGameFile(it) }
                 if (games.isNotEmpty()) {
-                    emit(games.map { BaseStorageFile(it.name, it.length(), it.toUri(), it.path) })
+                    found += games.map { BaseStorageFile(it.name, it.length(), it.toUri(), it.path) }
                 }
             }
+            com.swordfish.lemuroid.lib.library.ScanProgress.found(found.sumOf { it.size })
+            found.forEach { emit(it) }
         }
 
     override fun getStorageFile(baseStorageFile: BaseStorageFile): StorageFile? {

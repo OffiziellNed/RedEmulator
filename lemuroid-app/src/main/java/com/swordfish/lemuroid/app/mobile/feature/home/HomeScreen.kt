@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.app.mobile.feature.home
 
+import com.swordfish.lemuroid.lib.library.ScanProgress
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.LaunchedEffect
@@ -238,9 +239,11 @@ private fun HomeContent(
         verticalItemSpacing = 12.dp,
     ) {
         item(key = "header", span = StaggeredGridItemSpan.FullLine) {
+            val percent by ScanProgress.percent.collectAsState()
             ScanHeader(
                 gameCount = allGames.size,
                 scanInProgress = scanInProgress,
+                percent = percent ?: 0,
                 onScanClicked = onScanClicked,
             )
         }
@@ -474,6 +477,7 @@ private fun SectionTitle(
 private fun ScanHeader(
     gameCount: Int,
     scanInProgress: Boolean,
+    percent: Int,
     onScanClicked: () -> Unit,
 ) {
     Column(
@@ -515,20 +519,27 @@ private fun ScanHeader(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text =
-                        stringResource(
-                            if (scanInProgress) R.string.red_home_scanning else R.string.red_home_scan,
-                        ),
+                    text = if (scanInProgress) "$percent%" else stringResource(R.string.red_home_scan),
                     fontWeight = FontWeight.Bold,
                 )
             }
         }
         if (scanInProgress) {
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth(),
-                color = PurplePadLavender,
-                trackColor = Color(0xFF333038),
-            )
+            // One indicator only: a bar with the percentage.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LinearProgressIndicator(
+                    progress = { percent / 100f },
+                    modifier = Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)),
+                    color = PurplePadLavender,
+                    trackColor = Color(0xFF333038),
+                )
+                Text(
+                    text = stringResource(R.string.red_home_scanning) + " $percent%",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = PurplePadLavender,
+                )
+            }
         }
     }
 }

@@ -2,6 +2,10 @@
 
 package com.swordfish.lemuroid.app.mobile.feature.gamemenu
 
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.PurplePadBackground
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.offset
@@ -110,6 +114,12 @@ class GameMenuActivity : RetrogradeComponentActivity() {
             SystemBarStyle.dark(Color.TRANSPARENT),
             SystemBarStyle.dark(Color.TRANSPARENT),
         )
+
+        // PurplePad: hide the status/navigation bars like the game does, so the menu is centred on the full screen.
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
 
         val extras = intent.extras
 
@@ -283,7 +293,8 @@ class GameMenuActivity : RetrogradeComponentActivity() {
         topBar: @Composable () -> Unit,
         content: @Composable (Modifier) -> Unit,
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        // PurplePad: solid grey behind the menu (the game is hidden while it is open).
+        BoxWithConstraints(modifier = Modifier.fillMaxSize().background(PurplePadBackground)) {
             // PurplePad: upright phone -> sheet from the bottom. Sideways -> the menu's home is a
             // centred panel with everything visible and X on its corner; sub-pages use a side panel.
             // The panel, top bar and NavHost keep the same place in the tree so navigation state survives.
@@ -299,7 +310,8 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                     panel ->
                         Modifier
                             .align(Alignment.Center)
-                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                            // Only side insets (camera cut-out), so the panel stays truly centred vertically.
+                            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
                             .padding(horizontal = if (isTablet) 40.dp else 24.dp, vertical = 16.dp)
                             .widthIn(max = 1000.dp)
                             .fillMaxWidth()

@@ -79,9 +79,7 @@ fun MainTopBar(
             onUpdateQueryString = onUpdateQueryString,
         )
 
-        AnimatedVisibility(mainUIState.operationInProgress) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        }
+        // PurplePad: no bar under the logo; the scan shows its own progress on the home screen.
     }
 }
 

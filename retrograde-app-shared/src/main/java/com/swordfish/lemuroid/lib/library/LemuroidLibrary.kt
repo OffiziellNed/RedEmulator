@@ -52,6 +52,7 @@ class LemuroidLibrary(
 ) {
     suspend fun indexLibrary() {
         val startedAtMs = System.currentTimeMillis()
+        ScanProgress.start()
 
         try {
             indexProviders(startedAtMs)
@@ -59,6 +60,7 @@ class LemuroidLibrary(
             Timber.e("Library indexing stopped due to exception", e)
         } finally {
             cleanUp(startedAtMs)
+            ScanProgress.finish()
         }
 
         val executionTime = System.currentTimeMillis() - startedAtMs
@@ -93,6 +95,7 @@ class LemuroidLibrary(
         gameMetadata: GameMetadataProvider,
     ) = flow<Unit> {
         val entries = batch.map { fetchEntriesFromDatabase(it) }
+        ScanProgress.processed(batch.size)
 
         val existingEntries = entries.filterIsInstance<ScanEntry.GameFile>()
         handleExistingEntries(existingEntries, startedAtMs)

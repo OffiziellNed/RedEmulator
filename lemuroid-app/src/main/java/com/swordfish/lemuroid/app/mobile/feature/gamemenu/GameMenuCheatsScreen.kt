@@ -1,5 +1,12 @@
 package com.swordfish.lemuroid.app.mobile.feature.gamemenu
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -100,88 +107,134 @@ fun GameMenuCheatsScreen(
     val selectableIds = cheats.filterNot { it.isHeader }.map { it.id }.toSet()
     val selectedCount = selected.count { it in selectableIds }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Upright: one column. Sideways: several columns so most lists fit without scrolling.
-        val configuration = LocalConfiguration.current
-        val landscape = configuration.screenWidthDp > configuration.screenHeightDp
-        val columns =
-            when {
-                !landscape -> 1
-                minOf(configuration.screenWidthDp, configuration.screenHeightDp) >= 600 -> 4
-                else -> 3
-            }
-        val full: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val isTablet = minOf(configuration.screenWidthDp, configuration.screenHeightDp) >= 600
+    val columns =
+        when {
+            landscape && isTablet -> 4
+            landscape -> 3
+            isTablet -> 2
+            else -> 1
+        }
+    val rowHeight = if (landscape) 44.dp else 52.dp
+    val gap = if (landscape) 6.dp else 8.dp
+    // Paged instead of scrolled: every page fits the screen. Section titles are left out here.
+    val items = cheats.filterNot { it.isHeader }
+    var page by remember(items.size) { mutableIntStateOf(0) }
+    var pageCount by remember { mutableIntStateOf(1) }
 
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(if (landscape) 6.dp else 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = if (landscape) 8.dp else 16.dp),
+    fun applyAndClose() {
+        val current = PurplePadGamePrefs.enabledCheats(context, game)
+        (current + selected).forEach { id ->
+            PurplePadGamePrefs.setCheatEnabled(context, game, id, id in selected)
+        }
+        onApply()
+    }
+
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = if (landscape) 6.dp else 10.dp)) {
+        Text(
+            text = stringResource(R.string.purplepad_cheats_warning),
+            fontSize = 12.sp,
+            color = PurplePadMuted,
+            maxLines = if (landscape) 1 else 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+        Spacer(modifier = Modifier.height(gap))
+
+        BoxWithConstraints(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .pointerInput(pageCount) {
+                        var dragged = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { dragged = 0f },
+                            onDragEnd = {
+                                if (dragged < -80f && page < pageCount - 1) page++
+                                if (dragged > 80f && page > 0) page--
+                            },
+                        ) { _, amount -> dragged += amount }
+                    },
         ) {
-            item(span = full) {
-                Notice(stringResource(R.string.purplepad_cheats_warning))
-            }
+            val rows = maxOf(1, ((maxHeight + gap) / (rowHeight + gap)).toInt())
+            val perPage = rows * columns
+            pageCount = maxOf(1, (items.size + perPage - 1) / perPage)
+            if (page >= pageCount) page = pageCount - 1
 
-            if (!CheatRepository.isCached(context, game) && loadState != CheatLoad.LOADING) {
-                item(span = full) {
-                    Box {
+            when {
+                loadState == CheatLoad.LOADING ->
+                    Row(
+                        modifier = Modifier.align(Alignment.Center),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        CircularProgressIndicator(color = PurplePadLavender, strokeWidth = 2.dp)
+                        Text(text = stringResource(R.string.purplepad_cheats_downloading), color = Color.White)
+                    }
+                items.isEmpty() ->
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        val message =
+                            when (loadState) {
+                                CheatLoad.ERROR -> R.string.purplepad_cheats_error
+                                CheatLoad.NOT_FOUND -> R.string.purplepad_cheats_not_found
+                                else -> null
+                            }
+                        if (message != null) Notice(stringResource(message))
                         OutlinedButton(onClick = { downloadList() }) {
                             Text(text = stringResource(R.string.purplepad_cheats_download), color = PurplePadLavender)
                         }
                     }
-                }
-            }
-
-            when (loadState) {
-                CheatLoad.LOADING ->
-                    item(span = full) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            CircularProgressIndicator(color = PurplePadLavender, strokeWidth = 2.dp, modifier = Modifier.padding(4.dp))
-                            Text(text = stringResource(R.string.purplepad_cheats_downloading), color = Color.White)
+                else -> {
+                    val pageItems = items.drop(page * perPage).take(perPage)
+                    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                        pageItems.chunked(columns).forEach { rowItems ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                rowItems.forEach { cheat ->
+                                    Box(modifier = Modifier.weight(1f).height(rowHeight)) {
+                                        CheatRow(
+                                            cheat = cheat,
+                                            checked = cheat.id in selected,
+                                            compact = true,
+                                            onToggle = {
+                                                selected = if (cheat.id in selected) selected - cheat.id else selected + cheat.id
+                                            },
+                                        )
+                                    }
+                                }
+                                repeat(columns - rowItems.size) { Spacer(modifier = Modifier.weight(1f)) }
+                            }
                         }
-                    }
-                CheatLoad.NOT_FOUND -> item(span = full) { Notice(stringResource(R.string.purplepad_cheats_not_found)) }
-                CheatLoad.ERROR -> item(span = full) { Notice(stringResource(R.string.purplepad_cheats_error)) }
-                CheatLoad.IDLE -> Unit
-            }
-
-            cheats.forEachIndexed { index, cheat ->
-                val showCustomHeader = cheat.isCustom && (index == 0 || !cheats[index - 1].isCustom)
-                if (showCustomHeader) {
-                    item(key = "custom-header", span = full) { SectionHeader(stringResource(R.string.purplepad_cheats_custom)) }
-                }
-                if (cheat.isHeader) {
-                    item(key = "h$index", span = full) { SectionHeader(cheat.description) }
-                } else {
-                    item(key = "c$index-${cheat.id}") {
-                        CheatRow(
-                            cheat = cheat,
-                            checked = cheat.id in selected,
-                            compact = landscape,
-                            onToggle = {
-                                selected = if (cheat.id in selected) selected - cheat.id else selected + cheat.id
-                            },
-                        )
                     }
                 }
             }
         }
 
-        // Bottom bar: always visible above the list.
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .background(PurplePadSurface)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        Spacer(modifier = Modifier.height(gap))
+        val pager: @Composable () -> Unit = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PagerButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, enabled = page > 0) { page-- }
+                Text(
+                    text = "${page + 1} / $pageCount",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
+                PagerButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, enabled = page < pageCount - 1) { page++ }
+            }
+        }
+        val clearButton: @Composable (Modifier) -> Unit = { modifier ->
             Button(
                 onClick = { selected = emptySet() },
                 enabled = selectedCount > 0,
-                modifier = Modifier.height(52.dp),
-                shape = RoundedCornerShape(26.dp),
+                modifier = modifier.height(48.dp),
+                shape = RoundedCornerShape(24.dp),
                 colors =
                     ButtonDefaults.buttonColors(
                         containerColor = PurplePadSurfaceHigh,
@@ -189,27 +242,53 @@ fun GameMenuCheatsScreen(
                         disabledContainerColor = PurplePadSurfaceHigh,
                         disabledContentColor = PurplePadMuted,
                     ),
-            ) { Text(stringResource(R.string.purplepad_cheats_clear), fontWeight = FontWeight.SemiBold) }
+            ) { Text(stringResource(R.string.purplepad_cheats_clear), fontWeight = FontWeight.SemiBold, maxLines = 1) }
+        }
+        val applyButton: @Composable (Modifier) -> Unit = { modifier ->
             Button(
-                onClick = {
-                    // Save exactly the ticked cheats, then close the menu: the game applies them on resume.
-                    val current = PurplePadGamePrefs.enabledCheats(context, game)
-                    (current + selected).forEach { id ->
-                        PurplePadGamePrefs.setCheatEnabled(context, game, id, id in selected)
-                    }
-                    onApply()
-                },
-                modifier = Modifier.weight(1f).height(52.dp),
-                shape = RoundedCornerShape(26.dp),
+                onClick = { applyAndClose() },
+                modifier = modifier.height(48.dp),
+                shape = RoundedCornerShape(24.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = PurplePadPurple, contentColor = Color.White),
             ) {
-                Text(
-                    stringResource(R.string.purplepad_cheats_apply, selectedCount),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                )
+                Text(stringResource(R.string.purplepad_cheats_apply, selectedCount), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             }
         }
+        if (landscape) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pager()
+                Spacer(modifier = Modifier.weight(1f))
+                clearButton(Modifier)
+                applyButton(Modifier.width(200.dp))
+            }
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (pageCount > 1) pager()
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    clearButton(Modifier)
+                    applyButton(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PagerButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(if (enabled) PurplePadSurfaceHigh else Color.Transparent)
+                .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = if (enabled) Color.White else PurplePadMuted)
     }
 }
 
@@ -251,7 +330,7 @@ private fun CheatRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (compact) 44.dp else 52.dp)
+                .fillMaxSize()
                 .clip(RoundedCornerShape(12.dp))
                 .background(if (checked) Color(0xFF3F3550) else PurplePadSurfaceHigh)
                 .clickable(onClick = onToggle)
