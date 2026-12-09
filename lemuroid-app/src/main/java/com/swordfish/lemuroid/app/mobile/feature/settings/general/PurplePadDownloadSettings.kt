@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.app.mobile.feature.settings.general
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,10 +57,15 @@ fun PurplePadDownloadSettings() {
                 .getWorkInfosForUniqueWorkFlow(DownloadWork.UNIQUE_NAME)
         }
     val infos by workFlow.collectAsState(initial = emptyList())
+    val queue by remember { com.swordfish.lemuroid.app.purplepad.DownloadQueue.flow(context) }.collectAsState()
+    val queued = queue.orEmpty()
     val current = infos.firstOrNull { it.state == WorkInfo.State.RUNNING }
-    val waiting = infos.count { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
-    val finished = infos.filter { it.state == WorkInfo.State.SUCCEEDED || it.state == WorkInfo.State.CANCELLED }
-    val running = current != null || waiting > 0
+    val scheduled = infos.any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+    val running = queued.isNotEmpty()
+    // Links waiting but nothing running or scheduled (e.g. added just as the last one finished): start it.
+    LaunchedEffect(queued.size, current != null, scheduled) {
+        if (queued.isNotEmpty() && current == null && !scheduled) DownloadWork.ensureRunning(context)
+    }
     val pastedLinks = DownloadWork.links(link)
 
     LemuroidCardSettingsGroup(
@@ -108,7 +114,7 @@ fun PurplePadDownloadSettings() {
                 Button(
                     enabled = pastedLinks.isNotEmpty(),
                     onClick = {
-                        pastedLinks.forEach { DownloadWork.enqueue(context, it) }
+                        DownloadWork.enqueue(context, pastedLinks)
                         link = ""
                     },
                     shape = RoundedCornerShape(22.dp),
@@ -125,9 +131,14 @@ fun PurplePadDownloadSettings() {
                     }
                 }
             }
-            if (current != null) DownloadStatus(current)
+            // Only what is happening now: no list of past downloads.
+            if (current != null) {
+                DownloadStatus(current)
+            } else if (queued.isNotEmpty()) {
+                Text("Menunggu koneksi internet, download lanjut otomatis…", fontSize = 12.sp, color = PurplePadMuted)
+            }
+            val waiting = queued.size - (if (current != null) 1 else 0)
             if (waiting > 0) Text("$waiting link menunggu di antrean", fontSize = 12.sp, color = PurplePadMuted)
-            if (current == null) finished.takeLast(3).forEach { DownloadStatus(it) }
         }
 
         LemuroidSettingsSwitch(
@@ -186,17 +197,6 @@ private fun DownloadStatus(info: WorkInfo) {
                 }
             }
         }
-        WorkInfo.State.SUCCEEDED -> {
-            val name = info.outputData.getString(DownloadWork.KEY_NAME)
-            val error = info.outputData.getString(DownloadWork.KEY_ERROR)
-            if (name != null) {
-                Text("Selesai: $name", fontSize = 13.sp, color = PurplePadLavender)
-            }
-            if (error != null) {
-                Text(error, fontSize = 13.sp, color = Color(0xFFFF8A80))
-            }
-        }
-        WorkInfo.State.CANCELLED -> Text("Download dibatalkan.", fontSize = 13.sp, color = PurplePadMuted)
         else -> Unit
     }
 }

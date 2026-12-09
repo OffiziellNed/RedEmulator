@@ -388,6 +388,7 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                         gameInteractor.onFavoriteToggle(game, isFavorite)
                     },
                     onCreateShortcut = { gameInteractor.onCreateShortcut(it) },
+                    onDelete = { gameInteractor.onDelete(it) },
                 )
 
                 if (infoDialogDisplayed.value) {

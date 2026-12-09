@@ -50,6 +50,21 @@ class GameInteractor(
         }
     }
 
+    /** PurplePad: deletes the game's files from the phone and removes it from the list. */
+    fun onDelete(game: Game) {
+        val context = activity.activity().applicationContext
+        GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val ok = runCatching { com.swordfish.lemuroid.app.purplepad.GameDeleter.delete(context, retrogradeDb, game) }.getOrDefault(false)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                android.widget.Toast.makeText(
+                    context,
+                    if (ok) "Game dihapus" else "Game tidak bisa dihapus (izin \"akses semua file\" dibutuhkan)",
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
     fun onCreateShortcut(game: Game) {
         GlobalScope.launch {
             shortcutsGenerator.pinShortcutForGame(game)

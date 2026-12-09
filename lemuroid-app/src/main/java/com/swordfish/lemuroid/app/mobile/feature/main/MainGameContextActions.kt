@@ -1,5 +1,12 @@
 package com.swordfish.lemuroid.app.mobile.feature.main
 
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -59,7 +66,9 @@ fun MainGameContextActions(
     onGameRestart: (Game) -> Unit,
     onFavoriteToggle: (Game, Boolean) -> Unit,
     onCreateShortcut: (Game) -> Unit,
+    onDelete: (Game) -> Unit,
 ) {
+    var confirmDelete by remember { mutableStateOf<Game?>(null) }
     val modalSheetState = rememberModalBottomSheetState(true)
     val selectedGame = selectedGameState.value
 
@@ -86,8 +95,34 @@ fun MainGameContextActions(
                 onFavoriteToggle = onFavoriteToggle,
                 shortcutSupported = shortcutSupported,
                 onCreateShortcut = onCreateShortcut,
+                onDelete = {
+                    confirmDelete = it
+                    selectedGameState.value = null
+                },
             )
         }
+    }
+
+    confirmDelete?.let { game ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("Hapus game?") },
+            text = {
+                Text(
+                    "\"${game.title}\" akan dihapus permanen dari HP ini, termasuk file disc-nya. " +
+                        "Ini tidak bisa dibatalkan. Simpanan game (save) tetap disimpan.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDelete(game)
+                    confirmDelete = null
+                }) { Text("Hapus", color = Color(0xFFFF8A80)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = null }) { Text("Batal") }
+            },
+        )
     }
 }
 
@@ -100,6 +135,7 @@ private fun ContextActionContent(
     onFavoriteToggle: (Game, Boolean) -> Unit,
     shortcutSupported: Boolean,
     onCreateShortcut: (Game) -> Unit,
+    onDelete: (Game) -> Unit,
 ) {
     Column(
         modifier =
@@ -156,6 +192,12 @@ private fun ContextActionContent(
                 },
             )
         }
+
+        ContextActionEntry(
+            label = "Hapus game",
+            icon = Icons.Default.Delete,
+            onClick = { onDelete(selectedGame) },
+        )
     }
 }
 

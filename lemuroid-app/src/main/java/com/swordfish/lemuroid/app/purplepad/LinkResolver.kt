@@ -12,7 +12,11 @@ import okhttp3.Response
  * If they change their pages, this is the part that needs updating.
  */
 class LinkResolver(private val client: OkHttpClient) {
+    /** The link itself is wrong (private, deleted, not recognised): retrying will not help. */
     class LinkException(message: String) : Exception(message)
+
+    /** A temporary problem on the server side (busy, quota, 5xx): worth trying again later. */
+    class RetryLater(message: String) : java.io.IOException(message)
 
     /** Opens the file stream. The caller must close the response. */
     fun open(link: String): Response {
@@ -36,11 +40,7 @@ class LinkResolver(private val client: OkHttpClient) {
 
     private fun openDirect(url: String): Response {
         val response = request(url)
-        if (!response.isSuccessful) {
-            response.close()
-            throw LinkException("Server menolak (HTTP ${response.code}).")
-        }
-        return response
+        return response.ensureOk()
     }
 
     // ------------------------------------------------------------------ Google Drive
@@ -74,7 +74,7 @@ class LinkResolver(private val client: OkHttpClient) {
         val second = request(target)
         if (second.isHtml()) {
             second.close()
-            throw LinkException("Google Drive tidak memberikan file. Coba lagi nanti (bisa kena batas unduhan).")
+            throw RetryLater("Google Drive tidak memberikan file (bisa kena batas unduhan).")
         }
         return second.ensureOk()
     }
@@ -188,6 +188,7 @@ class LinkResolver(private val client: OkHttpClient) {
     private fun Response.ensureOk(): Response {
         if (!isSuccessful) {
             close()
+            if (code == 429 || code >= 500) throw RetryLater("Server sibuk (HTTP $code).")
             throw LinkException("Server menolak (HTTP $code).")
         }
         return this
