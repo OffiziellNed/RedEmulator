@@ -75,6 +75,11 @@ fun PurplePadDownloadSettings() {
                 fontSize = 12.sp,
                 color = PurplePadMuted,
             )
+            Text(
+                text = "Versi aplikasi: ${com.swordfish.lemuroid.BuildConfig.VERSION_NAME}",
+                fontSize = 11.sp,
+                color = PurplePadMuted,
+            )
             OutlinedTextField(
                 value = link,
                 onValueChange = { link = it },

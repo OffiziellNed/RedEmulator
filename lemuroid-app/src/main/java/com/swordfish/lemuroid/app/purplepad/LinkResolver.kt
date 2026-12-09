@@ -49,7 +49,7 @@ class LinkResolver(private val client: OkHttpClient) {
         val id =
             Regex("/d/([A-Za-z0-9_-]{10,})").find(url)?.groupValues?.get(1)
                 ?: Regex("[?&]id=([A-Za-z0-9_-]{10,})").find(url)?.groupValues?.get(1)
-                ?: throw LinkException("Tidak menemukan ID file di link Google Drive.")
+                ?: throw LinkException("Link Google Drive ini tidak dikenali. Pakai link \"Bagikan\" dari file atau folder-nya: $url")
 
         val first = request("https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t")
         if (!first.isHtml()) return first.ensureOk()
@@ -186,7 +186,18 @@ class LinkResolver(private val client: OkHttpClient) {
             val url = link.trim()
             if (!url.contains("drive.google.com")) return null
             return Regex("/folders/([A-Za-z0-9_-]{10,})").find(url)?.groupValues?.get(1)
-                ?: if (url.contains("embeddedfolderview")) Regex("[?&]id=([A-Za-z0-9_-]{10,})").find(url)?.groupValues?.get(1) else null
+                ?: if (url.contains("embeddedfolderview") || url.contains("folderview")) {
+                    Regex("[?&]id=([A-Za-z0-9_-]{10,})").find(url)?.groupValues?.get(1)
+                } else {
+                    null
+                }
+        }
+
+        /** Old "drive.google.com/open?id=" links can be a file or a folder. */
+        fun ambiguousDriveId(link: String): String? {
+            val url = link.trim()
+            if (!url.contains("drive.google.com/open")) return null
+            return Regex("[?&]id=([A-Za-z0-9_-]{10,})").find(url)?.groupValues?.get(1)
         }
 
         fun safeName(name: String): String = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.').ifEmpty { "download" }

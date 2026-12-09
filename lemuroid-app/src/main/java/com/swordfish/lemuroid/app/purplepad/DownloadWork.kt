@@ -55,7 +55,10 @@ class DownloadWork(context: Context, params: WorkerParameters) : CoroutineWorker
             root.mkdirs()
 
             try {
-                val folderId = LinkResolver.driveFolderId(link)
+                val ambiguous = LinkResolver.ambiguousDriveId(link)
+                val folderId =
+                    LinkResolver.driveFolderId(link)
+                        ?: ambiguous?.takeIf { id -> runCatching { resolver.listDriveFolder(id).files.isNotEmpty() }.getOrDefault(false) }
                 if (folderId != null) {
                     downloadDriveFolder(resolver, folderId, root)
                 } else {
