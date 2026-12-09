@@ -1,5 +1,15 @@
 package com.swordfish.lemuroid.app.mobile.feature.game
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.navigationBarsPadding
 import com.swordfish.touchinput.radial.layouts.shared.CenterStartSelect
 import com.swordfish.touchinput.radial.settings.TouchControllerID
@@ -218,6 +228,34 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                             controllerConfig = currentControllerConfig,
                             touchControllerSettings = touchControllerSettings,
                             viewModel = viewModel,
+                        )
+                    }
+                }
+            }
+
+            // PurplePad: ⋮ menu button at the top right, opens the menu on a single tap.
+            if (touchControlsVisibleState.value) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                            .padding(10.dp),
+                    contentAlignment = Alignment.TopEnd,
+                ) {
+                    IconButton(
+                        onClick = { viewModel.showMenuNow() },
+                        modifier =
+                            Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xBF242424))
+                                .border(2.dp, Color(0xFFBBA8D3), CircleShape),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = "Menu",
+                            tint = Color.White,
                         )
                     }
                 }

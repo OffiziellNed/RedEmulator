@@ -91,7 +91,8 @@ fun PadKitScope.PSXRight(
             SecondaryButtonR1()
             SecondaryButtonR2()
             // Red Emulator: START moved to the bottom centre (CenterStartSelect)
-            SecondaryButtonMenu(settings)
+            // PurplePad: the menu opens from the ⋮ button at the top right instead.
+            SecondaryButtonMenuPlaceholder(settings)
         },
     )
 }

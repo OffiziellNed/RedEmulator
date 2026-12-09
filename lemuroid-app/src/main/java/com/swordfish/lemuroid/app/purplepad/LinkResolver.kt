@@ -1,0 +1,129 @@
+package com.swordfish.lemuroid.app.purplepad
+
+import android.util.Base64
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+
+/**
+ * Turns a Google Drive or Mediafire share link into the request that returns the file itself.
+ * Both sites put a web page in front of the file; this reads that page the way a browser would.
+ * If they change their pages, this is the part that needs updating.
+ */
+class LinkResolver(private val client: OkHttpClient) {
+    class LinkException(message: String) : Exception(message)
+
+    /** Opens the file stream. The caller must close the response. */
+    fun open(link: String): Response {
+        val url = link.trim()
+        val host = url.toHttpUrlOrNull()?.host?.lowercase() ?: throw LinkException("Link tidak valid.")
+        return when {
+            host.contains("drive.google.com") || host.contains("drive.usercontent.google.com") || host.contains("docs.google.com") ->
+                openGoogleDrive(url)
+            host.contains("mediafire.com") && !host.startsWith("download") -> openMediafire(url)
+            else -> openDirect(url)
+        }
+    }
+
+    private fun request(url: String): Response =
+        client.newCall(
+            Request.Builder()
+                .url(url)
+                .header("User-Agent", USER_AGENT)
+                .build(),
+        ).execute()
+
+    private fun openDirect(url: String): Response {
+        val response = request(url)
+        if (!response.isSuccessful) {
+            response.close()
+            throw LinkException("Server menolak (HTTP ${response.code}).")
+        }
+        return response
+    }
+
+    // ------------------------------------------------------------------ Google Drive
+
+    private fun openGoogleDrive(url: String): Response {
+        val id =
+            Regex("/d/([A-Za-z0-9_-]{10,})").find(url)?.groupValues?.get(1)
+                ?: Regex("[?&]id=([A-Za-z0-9_-]{10,})").find(url)?.groupValues?.get(1)
+                ?: throw LinkException("Tidak menemukan ID file di link Google Drive.")
+
+        val first = request("https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t")
+        if (!first.isHtml()) return first.ensureOk()
+
+        // Big files: Google shows a "can't scan for viruses" page with a form that leads to the file.
+        val html = first.use { it.body?.string().orEmpty() }
+        val form =
+            Regex("<form[^>]*id=\"download-form\"[^>]*action=\"([^\"]+)\"", RegexOption.IGNORE_CASE).find(html)
+                ?.groupValues?.get(1)
+        if (form == null) {
+            if (html.contains("ServiceLogin", ignoreCase = true) || html.contains("accounts.google.com")) {
+                throw LinkException("File Google Drive ini privat. Bagikan sebagai \"Siapa saja yang memiliki link\".")
+            }
+            throw LinkException("Halaman Google Drive tidak dikenali.")
+        }
+        val params =
+            Regex("<input[^>]*type=\"hidden\"[^>]*name=\"([^\"]+)\"[^>]*value=\"([^\"]*)\"", RegexOption.IGNORE_CASE)
+                .findAll(html)
+                .joinToString("&") { "${it.groupValues[1]}=${it.groupValues[2]}" }
+        val target = form.replace("&amp;", "&") + (if (form.contains('?')) "&" else "?") + params
+        val second = request(target)
+        if (second.isHtml()) {
+            second.close()
+            throw LinkException("Google Drive tidak memberikan file. Coba lagi nanti (bisa kena batas unduhan).")
+        }
+        return second.ensureOk()
+    }
+
+    // ------------------------------------------------------------------ Mediafire
+
+    private fun openMediafire(url: String): Response {
+        val html = request(url).use { it.body?.string().orEmpty() }
+        val scrambled =
+            Regex("data-scrambled-url=\"([^\"]+)\"").find(html)?.groupValues?.get(1)
+                ?.let { runCatching { String(Base64.decode(it, Base64.DEFAULT)) }.getOrNull() }
+        val direct =
+            scrambled
+                ?: Regex("href=\"(https?://download[0-9]*\\.mediafire\\.com/[^\"]+)\"").find(html)?.groupValues?.get(1)
+                ?: Regex("aria-label=\"Download file\"[^>]*href=\"([^\"]+)\"").find(html)?.groupValues?.get(1)
+                ?: throw LinkException("Tidak menemukan tombol download di halaman Mediafire.")
+        val response = request(direct)
+        if (response.isHtml()) {
+            response.close()
+            throw LinkException("Mediafire tidak memberikan file.")
+        }
+        return response.ensureOk()
+    }
+
+    private fun Response.isHtml() = header("Content-Type").orEmpty().contains("text/html", ignoreCase = true)
+
+    private fun Response.ensureOk(): Response {
+        if (!isSuccessful) {
+            close()
+            throw LinkException("Server menolak (HTTP $code).")
+        }
+        return this
+    }
+
+    companion object {
+        private const val USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
+
+        /** File name from Content-Disposition, else from the URL. */
+        fun fileName(response: Response): String {
+            val disposition = response.header("Content-Disposition").orEmpty()
+            val star =
+                Regex("filename\\*=(?:UTF-8'')?([^;]+)", RegexOption.IGNORE_CASE).find(disposition)?.groupValues?.get(1)
+                    ?.let { java.net.URLDecoder.decode(it.trim('"'), "UTF-8") }
+            val plain = Regex("filename=\"?([^\";]+)\"?", RegexOption.IGNORE_CASE).find(disposition)?.groupValues?.get(1)
+            val fromUrl =
+                response.request.url.pathSegments.lastOrNull { it.isNotBlank() }
+                    ?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+            val raw = star ?: plain ?: fromUrl ?: "download"
+            return raw.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { "download" }
+        }
+    }
+}

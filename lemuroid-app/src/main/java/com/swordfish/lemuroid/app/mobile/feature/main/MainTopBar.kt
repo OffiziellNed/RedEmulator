@@ -1,5 +1,18 @@
 package com.swordfish.lemuroid.app.mobile.feature.main
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.PurplePadLavender
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -91,14 +104,13 @@ fun LemuroidTopAppBar(
                     mainUIState = mainUIState,
                     onUpdateQueryString = onUpdateQueryString,
                 )
+            } else if (route == MainRoute.HOME) {
+                PurplePadWordmark()
             } else {
                 Text(
                     text = stringResource(route.titleId),
-                    fontFamily =
-                        FontFamily(
-                            Font(R.font.playfairdisplayvariablefont_wght),
-                        ),
-                    letterSpacing = 0.05.em,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
                     color = MaterialTheme.colorScheme.onBackground
                 )
             }
@@ -134,6 +146,31 @@ fun LemuroidTopAppBar(
             )
         },
     )
+}
+
+/** PurplePad: logo + "Purple" in white and "Pad" in lavender, as in the mockup. */
+@Composable
+private fun PurplePadWordmark() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            painter = painterResource(R.drawable.purplepad_logo),
+            contentDescription = null,
+            modifier =
+                Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp)),
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text =
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = Color.White)) { append("Purple") }
+                    withStyle(SpanStyle(color = PurplePadLavender)) { append("Pad") }
+                },
+            fontWeight = FontWeight.Bold,
+            fontSize = 17.sp,
+        )
+    }
 }
 
 @Composable

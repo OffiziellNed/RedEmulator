@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.app.shared.game
 
+import com.swordfish.lemuroid.app.purplepad.PurplePadGameApplier
 import android.app.Activity
 import android.content.Intent
 import android.content.SharedPreferences
@@ -388,6 +389,10 @@ abstract class BaseGameActivity : ImmersiveActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == DIALOG_REQUEST) {
             Timber.i("Game menu dialog response: ${data?.extras.dump()}")
+            // PurplePad: screen mode and cheats may have changed in the menu.
+            baseGameScreenViewModel.retroGameView.retroGameView?.let {
+                PurplePadGameApplier.applyAll(this, game, it)
+            }
             if (data?.getBooleanExtra(GameMenuContract.RESULT_RESET, false) == true) {
                 GlobalScope.launch {
                     baseGameScreenViewModel.reset()

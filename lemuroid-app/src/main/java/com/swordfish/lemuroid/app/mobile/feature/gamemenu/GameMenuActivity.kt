@@ -2,6 +2,13 @@
 
 package com.swordfish.lemuroid.app.mobile.feature.gamemenu
 
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.PurplePadOutline
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.PurplePadSurface
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -156,8 +163,21 @@ class GameMenuActivity : RetrogradeComponentActivity() {
 
             SideMenu {
                 TopAppBar(
-                    title = { Text(stringResource(currentRoute.titleId)) },
+                    title = {
+                        // PurplePad: the menu's home shows which game is paused.
+                        val title =
+                            if (currentRoute == GameMenuRoute.HOME) {
+                                gameMenuRequest.game.title.replace(Regex("\\s*[(\\[][^)\\]]*[)\\]]"), "").trim()
+                            } else {
+                                stringResource(currentRoute.titleId)
+                            }
+                        Text(text = title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    },
                     windowInsets = WindowInsets(0.dp),
+                    colors =
+                        TopAppBarDefaults.topAppBarColors(
+                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        ),
                     navigationIcon = {
                         AnimatedContent(targetState = currentRoute.canGoBack(), label = "Back") { canGoBack ->
                             if (canGoBack) {
@@ -225,6 +245,9 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                             },
                         )
                     }
+                    composable(GameMenuRoute.CHEATS) {
+                        GameMenuCheatsScreen(gameMenuRequest.game)
+                    }
                     composable(GameMenuRoute.OPTIONS) {
                         GameMenuCoreOptionsScreen(
                             viewModel(
@@ -244,21 +267,50 @@ class GameMenuActivity : RetrogradeComponentActivity() {
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.CenterEnd,
         ) {
-            val panelWidth =
-                remember(maxWidth) {
-                    minOf(maxWidth * 0.8f, 400f.dp)
+            // PurplePad: a sheet from the bottom when the phone is upright, a side panel when it is sideways.
+            val isPortrait = maxHeight > maxWidth
+            if (isPortrait) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                    Surface(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight(0.72f)
+                                .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)),
+                        color = PurplePadSurface,
+                    ) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .padding(top = 10.dp)
+                                        .size(width = 40.dp, height = 4.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(PurplePadOutline)
+                                        .align(Alignment.CenterHorizontally),
+                            )
+                            content()
+                        }
+                    }
                 }
+            } else {
+                val panelWidth =
+                    remember(maxWidth) {
+                        minOf(maxWidth * 0.8f, 400f.dp)
+                    }
 
-            Surface(
-                modifier =
-                    Modifier
-                        .padding()
-                        .fillMaxHeight()
-                        .width(panelWidth)
-                        .clip(MaterialTheme.shapes.large),
-            ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    content()
+                Surface(
+                    modifier =
+                        Modifier
+                            .padding()
+                            .fillMaxHeight()
+                            .width(panelWidth)
+                            .clip(MaterialTheme.shapes.large),
+                    color = PurplePadSurface,
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        content()
+                    }
                 }
             }
         }

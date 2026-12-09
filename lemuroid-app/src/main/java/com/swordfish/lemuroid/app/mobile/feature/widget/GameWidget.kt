@@ -46,7 +46,7 @@ class GameWidget : GlanceAppWidget() {
 
     @Composable
     private fun CartridgeContent(context: Context, game: Game?) {
-        val systemName = game?.let { context.getString(GameSystem.findById(it.systemId).shortTitleResId) } ?: "Red Emulator"
+        val systemName = game?.let { context.getString(GameSystem.findById(it.systemId).shortTitleResId) } ?: "PurplePad"
         val gameTitle = game?.title ?: "No game played yet"
 
         Box(

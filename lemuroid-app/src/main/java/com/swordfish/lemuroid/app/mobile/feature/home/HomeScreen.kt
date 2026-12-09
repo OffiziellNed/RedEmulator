@@ -1,5 +1,29 @@
 package com.swordfish.lemuroid.app.mobile.feature.home
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.GameCoverImage
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.PurplePadBackground
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.PurplePadLavender
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.PurplePadLavenderLight
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.PurplePadMuted
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.PurplePadPurple
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.PurplePadPurpleDeep
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.PurplePadSurface
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -172,10 +196,10 @@ private fun HomeContent(
 
     LazyVerticalGrid(
         modifier = modifier.fillMaxSize(),
-        columns = GridCells.Adaptive(minSize = 150.dp),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        columns = GridCells.Fixed(3),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 32.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
             ScanHeader(
@@ -233,7 +257,7 @@ private fun LazyGridScope.gameItems(
     onGameLongClick: (Game) -> Unit,
 ) {
     items(games, key = { it.id }) { game ->
-        LemuroidGameCard(
+        PurpleGameCard(
             game = game,
             onClick = { onGameClicked(game) },
             onLongClick = { onGameLongClick(game) },
@@ -241,7 +265,119 @@ private fun LazyGridScope.gameItems(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val REGION_TAGS = Regex("\\s*[(\\[][^)\\]]*[)\\]]")
+
+/** PurplePad card: system strip, 3:4 cover, title in caps. No white borders. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PurpleGameCard(
+    game: Game,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val systemLabel =
+        when (game.systemId) {
+            SystemID.PSX.dbname -> stringResource(R.string.red_filter_ps1)
+            SystemID.PSP.dbname -> stringResource(R.string.red_filter_psp)
+            else -> {
+                val resId = runCatching { GameSystem.findById(game.systemId).shortTitleResId }.getOrNull()
+                if (resId != null) stringResource(resId) else game.systemId.uppercase()
+            }
+        }
+    val displayTitle = game.title.replace(REGION_TAGS, "").trim().ifEmpty { game.title }
+
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(PurplePadSurface)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = systemLabel,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.6.sp,
+                color = PurplePadLavenderLight,
+                modifier =
+                    Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(PurplePadPurpleDeep)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+            if (game.isFavorite) {
+                Icon(
+                    imageVector = Icons.Filled.Star,
+                    contentDescription = stringResource(R.string.favorites),
+                    tint = PurplePadLavender,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+        GameCoverImage(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(3f / 4f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(PurplePadPurpleDeep),
+            game = game,
+            placeholder = { CoverPlaceholder(displayTitle) },
+        )
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 40.dp)
+                    .padding(6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = displayTitle.uppercase(),
+                fontSize = 10.5.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CoverPlaceholder(title: String) {
+    val initials =
+        title.split(' ', '-', ':')
+            .filter { it.isNotBlank() && it.first().isLetterOrDigit() }
+            .take(3)
+            .joinToString("") { it.first().uppercase() }
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(PurplePadPurpleDeep),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = initials,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = PurplePadLavender,
+        )
+    }
+}
+
 @Composable
 private fun FilterRow(
     selected: GameFilter,
@@ -259,11 +395,24 @@ private fun FilterRow(
                     GameFilter.PS1 -> stringResource(R.string.red_filter_ps1)
                     GameFilter.PSP -> stringResource(R.string.red_filter_psp)
                 }
-            FilterChip(
-                selected = f == selected,
-                onClick = { onSelected(f) },
-                label = { Text("$label (${counts[f] ?: 0})") },
-            )
+            val isSelected = f == selected
+            Box(
+                modifier =
+                    Modifier
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (isSelected) PurplePadLavender else Color(0xFF333038))
+                        .clickable { onSelected(f) }
+                        .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "$label ${counts[f] ?: 0}",
+                    fontSize = 13.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (isSelected) PurplePadBackground else Color.White,
+                )
+            }
         }
     }
 }
@@ -275,9 +424,10 @@ private fun SectionTitle(
 ) {
     Text(
         text = "$title · $count",
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.padding(top = 8.dp),
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        color = PurplePadLavender,
+        modifier = Modifier.padding(top = 6.dp, start = 4.dp),
     )
 }
 
@@ -291,7 +441,7 @@ private fun ScanHeader(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(bottom = 8.dp),
+                .padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
@@ -301,19 +451,23 @@ private fun ScanHeader(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.red_home_game_count, gameCount),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
                 )
                 Text(
                     text = stringResource(R.string.red_home_scan_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                    fontSize = 12.sp,
+                    color = PurplePadMuted,
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
             Button(
                 onClick = onScanClicked,
                 enabled = !scanInProgress,
+                shape = RoundedCornerShape(22.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PurplePadPurple, contentColor = Color.White),
+                modifier = Modifier.height(44.dp),
             ) {
                 Icon(
                     imageVector = Icons.Filled.Search,
@@ -326,11 +480,16 @@ private fun ScanHeader(
                         stringResource(
                             if (scanInProgress) R.string.red_home_scanning else R.string.red_home_scan,
                         ),
+                    fontWeight = FontWeight.Bold,
                 )
             }
         }
         if (scanInProgress) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = PurplePadLavender,
+                trackColor = Color(0xFF333038),
+            )
         }
     }
 }

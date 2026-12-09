@@ -72,6 +72,7 @@ fun SettingsScreen(
         }
 
     LemuroidSettingsPage(modifier = modifier) {
+        PurplePadDownloadSettings()
         RomsSettings(
             state = state,
             onChangeFolder = { viewModel.changeLocalStorageFolder() },
@@ -236,7 +237,7 @@ private fun CustomisationSettings() {
 @Composable
 private fun GeneralSettings() {
     val hdMode = booleanPreferenceState(R.string.pref_key_hd_mode, false)
-    val immersiveMode = booleanPreferenceState(R.string.pref_key_enable_immersive_mode, false)
+    val immersiveMode = booleanPreferenceState(R.string.pref_key_enable_immersive_mode, true)
 
     LemuroidCardSettingsGroup(
         title = { Text(text = stringResource(id = R.string.settings_category_general)) },

@@ -205,6 +205,10 @@ class BaseGameScreenViewModel(
         touchControls.showEditControls(show)
     }
 
+    fun showMenuNow() {
+        touchControls.showMenuNow()
+    }
+
     fun isEditControlShown(): Flow<Boolean> {
         return touchControls.isEditControlsShown()
     }

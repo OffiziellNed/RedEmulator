@@ -37,6 +37,44 @@ enum class AppThemeType {
 
 val LocalAppThemeSettings = staticCompositionLocalOf { AppThemeSettings() }
 
+// --- PurplePad (default look, matches the launcher icon) ---
+
+val PurplePadBackground = Color(0xFF242424)
+val PurplePadSurface = Color(0xFF2E2C33)
+val PurplePadSurfaceHigh = Color(0xFF3A3840)
+val PurplePadOutline = Color(0xFF4A4750)
+val PurplePadPurple = Color(0xFF744CA0)
+val PurplePadPurpleDeep = Color(0xFF4A3A63)
+val PurplePadLavender = Color(0xFFBBA8D3)
+val PurplePadLavenderLight = Color(0xFFE4DAF1)
+val PurplePadMuted = Color(0xFFB3ADBD)
+
+private fun getPurplePadColorScheme() =
+    darkColorScheme(
+        primary = PurplePadPurple,
+        onPrimary = Color.White,
+        primaryContainer = PurplePadPurpleDeep,
+        onPrimaryContainer = PurplePadLavenderLight,
+        secondary = PurplePadLavender,
+        onSecondary = PurplePadBackground,
+        secondaryContainer = Color(0xFF333038),
+        onSecondaryContainer = Color.White,
+        tertiary = PurplePadLavender,
+        onTertiary = PurplePadBackground,
+        background = PurplePadBackground,
+        onBackground = Color.White,
+        surface = PurplePadBackground,
+        onSurface = Color.White,
+        surfaceVariant = PurplePadSurface,
+        onSurfaceVariant = PurplePadMuted,
+        surfaceContainer = PurplePadSurface,
+        surfaceContainerHigh = PurplePadSurfaceHigh,
+        surfaceContainerHighest = PurplePadSurfaceHigh,
+        outline = PurplePadOutline,
+        outlineVariant = PurplePadOutline,
+        error = Color(0xFFFF6B6B),
+    )
+
 // --- Nothing OS Color Schemes ---
 
 private fun getNothingDarkColorScheme(primaryColor: Color) =
@@ -220,7 +258,8 @@ fun AppTheme(
         AppThemeType.CATPPUCCIN -> if (darkTheme) getCatppuccinDarkColorScheme() else getCatppuccinLightColorScheme()
         AppThemeType.NORD -> getNordDarkColorScheme() // Nord is typically used as a dark theme
         AppThemeType.TOKYO_NIGHT -> getTokyoNightDarkColorScheme() // Tokyo Night is typically dark
-        AppThemeType.NOTHING -> if (darkTheme) getNothingDarkColorScheme(primaryColor) else getNothingLightColorScheme(primaryColor)
+        // PurplePad: the default theme is always the dark purple look of the app icon.
+        AppThemeType.NOTHING -> getPurplePadColorScheme()
     }
 
     CompositionLocalProvider(LocalAppThemeSettings provides AppThemeSettings(themeType = themeType)) {

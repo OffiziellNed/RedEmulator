@@ -96,7 +96,8 @@ fun PadKitScope.PSPRight(
                         .radialPosition(+80f - 180f)
                         .radialScale(2.0f),
             )
-            SecondaryButtonMenu(settings)
+            // PurplePad: the menu opens from the ⋮ button at the top right instead.
+            SecondaryButtonMenuPlaceholder(settings)
         },
     )
 }

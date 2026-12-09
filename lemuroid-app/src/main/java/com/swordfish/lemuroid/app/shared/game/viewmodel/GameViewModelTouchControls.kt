@@ -140,6 +140,13 @@ class GameViewModelTouchControls(
         }
     }
 
+    /** PurplePad: the ⋮ button opens the menu on a single tap, no hold needed. */
+    fun showMenuNow() {
+        loadingMenuJob?.cancel()
+        loadingMenuJob = null
+        scope.launch { sideEffects.showMenu(tilt, inputs) }
+    }
+
     private fun onMenuPressed(pressed: Boolean) {
         menuPressed.value = pressed
 

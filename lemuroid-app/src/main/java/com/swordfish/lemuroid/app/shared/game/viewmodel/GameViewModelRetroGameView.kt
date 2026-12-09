@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.app.shared.game.viewmodel
 
+import com.swordfish.lemuroid.app.purplepad.PurplePadGameApplier
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
@@ -182,6 +183,16 @@ class GameViewModelRetroGameView(
         retroGameViewFlow.value = result
         gameState.value = GameState.Ready
 
+        // PurplePad: once the first frame is drawn, apply this game's screen mode and cheats.
+        val purplePadGame = currentState.gameData.game
+        scope.launch {
+            result.getGLRetroEvents()
+                .filterIsInstance<GLRetroView.GLRetroEvents.FrameRendered>()
+                .first()
+            delay(500)
+            PurplePadGameApplier.applyAll(appContext, purplePadGame, result)
+        }
+
         return currentState.gameData to result
     }
 
@@ -319,6 +330,8 @@ class GameViewModelRetroGameView(
     private fun updateCoreVariables(options: List<CoreVariable>) {
         val updatedVariables =
             options.map { Variable(it.key, it.value) }
+                // PurplePad: keep PSP cheats switched on in the core, so menu cheats work.
+                .map { if (it.key == "ppsspp_cheats") Variable(it.key, "enabled") else it }
                 .toTypedArray()
 
         updatedVariables.forEach {
