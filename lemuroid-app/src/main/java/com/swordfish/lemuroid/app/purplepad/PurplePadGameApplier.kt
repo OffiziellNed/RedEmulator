@@ -1,5 +1,11 @@
 package com.swordfish.lemuroid.app.purplepad
 
+import com.swordfish.libretrodroid.LibretroDroid
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import android.content.Context
 import android.os.Build
 import android.view.View
@@ -11,6 +17,8 @@ import timber.log.Timber
 
 /** Applies PurplePad's per-game screen mode and cheats to a running game. */
 object PurplePadGameApplier {
+    const val RESULT_CHEATS_APPLIED = "purplepad_cheats_applied"
+
     fun applyAll(
         context: Context,
         game: Game,
@@ -20,24 +28,54 @@ object PurplePadGameApplier {
         runCatching { applyCheats(context, game, view) }.onFailure { Timber.e(it, "Cheats") }
     }
 
+    /** Applies cheats now and once more after the next frame, then reports the count. */
+    fun <T> applyCheatsAfterMenu(
+        activity: T,
+        game: Game,
+        view: GLRetroView,
+    ) where T : android.app.Activity, T : androidx.lifecycle.LifecycleOwner {
+        val count = runCatching { applyCheats(activity, game, view) }.getOrDefault(0)
+        activity.lifecycleScope.launch {
+            runCatching {
+                view.getGLRetroEvents()
+                    .filterIsInstance<GLRetroView.GLRetroEvents.FrameRendered>()
+                    .first()
+                delay(300)
+                applyCheats(activity, game, view)
+            }
+        }
+        val message = if (count > 0) "$count cheat aktif" else "Cheat dimatikan"
+        android.widget.Toast.makeText(activity, message, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
     // ------------------------------------------------------------------ cheats
 
+    /** Returns how many cheats were switched on. */
     fun applyCheats(
         context: Context,
         game: Game,
         view: GLRetroView,
-    ) {
-        if (!CheatRepository.supports(game)) return
+    ): Int {
+        if (!CheatRepository.supports(game)) return 0
         val enabled = PurplePadGamePrefs.enabledCheats(context, game)
-        val cheats = CheatRepository.cachedCheats(context, game).filterNot { it.isHeader }
+        val codes =
+            CheatRepository.cachedCheats(context, game)
+                .filter { !it.isHeader && it.id in enabled }
+                .map { CheatRepository.coreCode(game, it) }
+                .filter { it.isNotBlank() }
         if (game.systemId == SystemID.PSP.dbname) {
             view.updateVariables(Variable("ppsspp_cheats", "enabled"))
         }
-        cheats.forEachIndexed { index, cheat ->
-            val on = cheat.id in enabled
-            // Every cheat is sent with its state, so ones turned off in the menu switch off here.
-            view.setCheat(index, on, CheatRepository.coreCode(game, cheat))
+        // Clear the core's list, then hand it only the ticked cheats, numbered from 0.
+        // Runs on the emulation thread without making the caller wait.
+        view.queueEvent {
+            runCatching {
+                LibretroDroid.resetCheat()
+                codes.forEachIndexed { index, code -> LibretroDroid.setCheat(index, true, code) }
+                Timber.i("PurplePad cheats applied: ${codes.size}")
+            }.onFailure { Timber.e(it, "Cheats") }
         }
+        return codes.size
     }
 
     // ------------------------------------------------------------------ screen mode

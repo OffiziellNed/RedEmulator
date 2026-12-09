@@ -1,5 +1,9 @@
 package com.swordfish.lemuroid.app.mobile.feature.gamemenu
 
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.height
@@ -97,46 +101,64 @@ fun GameMenuCheatsScreen(
     val selectedCount = selected.count { it in selectableIds }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
+        // Upright: one column. Sideways: several columns so most lists fit without scrolling.
+        val configuration = LocalConfiguration.current
+        val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+        val columns =
+            when {
+                !landscape -> 1
+                minOf(configuration.screenWidthDp, configuration.screenHeightDp) >= 600 -> 4
+                else -> 3
+            }
+        val full: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (landscape) 6.dp else 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = if (landscape) 8.dp else 16.dp),
         ) {
-            item {
+            item(span = full) {
                 Notice(stringResource(R.string.purplepad_cheats_warning))
             }
 
             if (!CheatRepository.isCached(context, game) && loadState != CheatLoad.LOADING) {
-                item {
-                    OutlinedButton(onClick = { downloadList() }) {
-                        Text(text = stringResource(R.string.purplepad_cheats_download), color = PurplePadLavender)
+                item(span = full) {
+                    Box {
+                        OutlinedButton(onClick = { downloadList() }) {
+                            Text(text = stringResource(R.string.purplepad_cheats_download), color = PurplePadLavender)
+                        }
                     }
                 }
             }
 
             when (loadState) {
                 CheatLoad.LOADING ->
-                    item {
+                    item(span = full) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             CircularProgressIndicator(color = PurplePadLavender, strokeWidth = 2.dp, modifier = Modifier.padding(4.dp))
                             Text(text = stringResource(R.string.purplepad_cheats_downloading), color = Color.White)
                         }
                     }
-                CheatLoad.NOT_FOUND -> item { Notice(stringResource(R.string.purplepad_cheats_not_found)) }
-                CheatLoad.ERROR -> item { Notice(stringResource(R.string.purplepad_cheats_error)) }
+                CheatLoad.NOT_FOUND -> item(span = full) { Notice(stringResource(R.string.purplepad_cheats_not_found)) }
+                CheatLoad.ERROR -> item(span = full) { Notice(stringResource(R.string.purplepad_cheats_error)) }
                 CheatLoad.IDLE -> Unit
             }
 
-            itemsIndexed(cheats, key = { index, cheat -> "$index-${cheat.id}" }) { index, cheat ->
+            cheats.forEachIndexed { index, cheat ->
                 val showCustomHeader = cheat.isCustom && (index == 0 || !cheats[index - 1].isCustom)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (showCustomHeader) SectionHeader(stringResource(R.string.purplepad_cheats_custom))
-                    if (cheat.isHeader) {
-                        SectionHeader(cheat.description)
-                    } else {
+                if (showCustomHeader) {
+                    item(key = "custom-header", span = full) { SectionHeader(stringResource(R.string.purplepad_cheats_custom)) }
+                }
+                if (cheat.isHeader) {
+                    item(key = "h$index", span = full) { SectionHeader(cheat.description) }
+                } else {
+                    item(key = "c$index-${cheat.id}") {
                         CheatRow(
                             cheat = cheat,
                             checked = cheat.id in selected,
+                            compact = landscape,
                             onToggle = {
                                 selected = if (cheat.id in selected) selected - cheat.id else selected + cheat.id
                             },
@@ -222,24 +244,25 @@ private fun Notice(text: String) {
 private fun CheatRow(
     cheat: Cheat,
     checked: Boolean,
+    compact: Boolean,
     onToggle: () -> Unit,
 ) {
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp)
+                .heightIn(min = if (compact) 44.dp else 52.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(if (checked) Color(0xFF3F3550) else PurplePadSurfaceHigh)
                 .clickable(onClick = onToggle)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = if (compact) 10.dp else 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
     ) {
         Box(
             modifier =
                 Modifier
-                    .size(24.dp)
+                    .size(if (compact) 22.dp else 24.dp)
                     .clip(RoundedCornerShape(7.dp))
                     .then(
                         if (checked) {
@@ -254,7 +277,9 @@ private fun CheatRow(
         }
         Text(
             text = cheat.description,
-            fontSize = 14.sp,
+            fontSize = if (compact) 13.sp else 14.sp,
+            maxLines = if (compact) 2 else Int.MAX_VALUE,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             fontWeight = FontWeight.SemiBold,
             color = Color.White,
             modifier = Modifier.weight(1f),

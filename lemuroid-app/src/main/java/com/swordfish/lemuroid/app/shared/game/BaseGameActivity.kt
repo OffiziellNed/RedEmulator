@@ -391,7 +391,12 @@ abstract class BaseGameActivity : ImmersiveActivity() {
             Timber.i("Game menu dialog response: ${data?.extras.dump()}")
             // PurplePad: screen mode and cheats may have changed in the menu.
             baseGameScreenViewModel.retroGameView.retroGameView?.let {
-                PurplePadGameApplier.applyAll(this, game, it)
+                if (data?.getBooleanExtra(PurplePadGameApplier.RESULT_CHEATS_APPLIED, false) == true) {
+                    PurplePadGameApplier.applyScreenMode(this, game, it)
+                    PurplePadGameApplier.applyCheatsAfterMenu(this, game, it)
+                } else {
+                    PurplePadGameApplier.applyAll(this, game, it)
+                }
             }
             if (data?.getBooleanExtra(GameMenuContract.RESULT_RESET, false) == true) {
                 GlobalScope.launch {

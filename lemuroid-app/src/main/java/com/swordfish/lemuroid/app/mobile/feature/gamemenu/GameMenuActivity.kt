@@ -258,7 +258,10 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                         )
                     }
                     composable(GameMenuRoute.CHEATS) {
-                        GameMenuCheatsScreen(gameMenuRequest.game, onApply = { onResult { } })
+                        GameMenuCheatsScreen(
+                            gameMenuRequest.game,
+                            onApply = { onResult { putExtra(com.swordfish.lemuroid.app.purplepad.PurplePadGameApplier.RESULT_CHEATS_APPLIED, true) } },
+                        )
                     }
                     composable(GameMenuRoute.OPTIONS) {
                         GameMenuCoreOptionsScreen(
@@ -285,7 +288,9 @@ class GameMenuActivity : RetrogradeComponentActivity() {
             // centred panel with everything visible and X on its corner; sub-pages use a side panel.
             // The panel, top bar and NavHost keep the same place in the tree so navigation state survives.
             val isPortrait = maxHeight > maxWidth
-            val panel = !isPortrait && homePanel
+            // Sideways every page is a centred panel; the menu's home wraps its height, sub-pages fill it.
+            val panel = !isPortrait
+            val wrapHeight = panel && homePanel
             val sidePanelWidth = minOf(maxWidth * 0.8f, 400f.dp)
             val isTablet = minOf(maxWidth, maxHeight) >= 600.dp
 
@@ -298,7 +303,7 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                             .padding(horizontal = if (isTablet) 40.dp else 24.dp, vertical = 16.dp)
                             .widthIn(max = 1000.dp)
                             .fillMaxWidth()
-                            .wrapContentHeight()
+                            .then(if (homePanel) Modifier.wrapContentHeight() else Modifier.fillMaxHeight())
                     isPortrait ->
                         Modifier
                             .align(Alignment.BottomCenter)
@@ -322,7 +327,7 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .then(if (panel) Modifier.wrapContentHeight() else Modifier.fillMaxHeight())
+                            .then(if (wrapHeight) Modifier.wrapContentHeight() else Modifier.fillMaxHeight())
                             .clip(shape),
                     color = PurplePadSurface,
                 ) {
@@ -338,8 +343,8 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                                         .align(Alignment.CenterHorizontally),
                             )
                         }
-                        if (!panel) topBar()
-                        content(if (panel) Modifier.fillMaxWidth().wrapContentHeight() else Modifier.fillMaxSize())
+                        if (!wrapHeight) topBar()
+                        content(if (wrapHeight) Modifier.fillMaxWidth().wrapContentHeight() else Modifier.fillMaxSize())
                     }
                 }
                 if (panel) {

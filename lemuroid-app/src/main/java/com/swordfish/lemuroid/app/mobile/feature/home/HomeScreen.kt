@@ -1,5 +1,9 @@
 package com.swordfish.lemuroid.app.mobile.feature.home
 
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -104,8 +108,11 @@ fun HomeScreen(
             }
         }
 
+    var launching by remember { mutableStateOf(false) }
+
     ComposableLifecycle { _, event ->
         if (event == Lifecycle.Event.ON_RESUME) {
+            launching = false
             viewModel.updatePermissions(applicationContext)
             // Back from the "All files access" screen: start the scan we were waiting for.
             if (pendingScan.value && AllFilesAccess.isGranted(applicationContext)) {
@@ -134,9 +141,36 @@ fun HomeScreen(
         games = games,
         scanInProgress = state.indexInProgress && games != null,
         onScanClicked = onScanClicked,
-        onGameClicked = onGameClick,
+        onGameClicked = { game ->
+            launching = true
+            onGameClick(game)
+        },
         onGameLongClick = onGameLongClick,
     )
+
+    if (launching) {
+        // PurplePad: dark screen and a spinner until the game is up.
+        LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(15_000)
+            launching = false
+        }
+        Dialog(
+            onDismissRequest = {},
+            properties =
+                DialogProperties(
+                    usePlatformDefaultWidth = false,
+                    dismissOnBackPress = false,
+                    dismissOnClickOutside = false,
+                ),
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize().background(Color(0xFF121212)),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(color = PurplePadLavender, strokeWidth = 3.dp)
+            }
+        }
+    }
 }
 
 private fun openAllFilesAccessSettings(context: Context) {
@@ -297,7 +331,6 @@ private fun PurpleGameCard(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Box(

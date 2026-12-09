@@ -290,11 +290,18 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 .value
 
         if (isLoading) {
+            // PurplePad: plain dark screen with a spinner while the game starts (covers the pad too).
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(androidx.compose.ui.graphics.Color(0xFF121212)),
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(
+                    color = androidx.compose.ui.graphics.Color(0xFFBBA8D3),
+                    strokeWidth = 3.dp,
+                )
             }
         }
     }
