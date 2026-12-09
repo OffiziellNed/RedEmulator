@@ -22,6 +22,11 @@
     <string name="purplepad_cheats_custom">Kode sendiri</string>
     <string name="purplepad_cheats_delete">Hapus</string>
     <string name="purplepad_save">Simpan</string>
+    <string name="purplepad_cheats_apply">Terapkan (%1$d)</string>
+    <string name="purplepad_cheats_clear">Matikan semua</string>
+    <string name="purplepad_paused">Game dijeda</string>
+    <string name="purplepad_section_screen">LAYAR</string>
+    <string name="purplepad_section_more">LAINNYA</string>
     <string name="purplepad_cancel">Batal</string>
     <string name="purplepad_cheats_not_supported">Cheat hanya tersedia untuk game PS1 dan PSP.</string>
     <string name="red_home_scan">Scan HP</string>

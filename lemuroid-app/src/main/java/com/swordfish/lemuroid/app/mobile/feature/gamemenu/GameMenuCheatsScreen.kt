@@ -1,5 +1,11 @@
 package com.swordfish.lemuroid.app.mobile.feature.gamemenu
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Check
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.PurplePadSurface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,20 +19,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,25 +50,28 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.PurplePadPurple
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.PurplePadSurfaceHigh
 import com.swordfish.lemuroid.app.purplepad.Cheat
 import com.swordfish.lemuroid.app.purplepad.CheatRepository
-import com.swordfish.lemuroid.app.purplepad.CustomCheat
 import com.swordfish.lemuroid.app.purplepad.PurplePadGamePrefs
-import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.launch
 
 private enum class CheatLoad { IDLE, LOADING, NOT_FOUND, ERROR }
 
-/** PurplePad cheat list: switches per cheat, plus the user's own codes. Applied when the menu closes. */
+/**
+ * PurplePad cheat list: tick the cheats you want, then "Terapkan" saves them,
+ * closes the menu and the game resumes with them on.
+ */
 @Composable
-fun GameMenuCheatsScreen(game: Game) {
+fun GameMenuCheatsScreen(
+    game: Game,
+    onApply: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
     var loadState by remember { mutableStateOf(CheatLoad.IDLE) }
-    var showAddDialog by remember { mutableStateOf(false) }
 
     val cheats = remember(refresh) { CheatRepository.cachedCheats(context, game) }
-    var enabled by remember(refresh) { mutableStateOf(PurplePadGamePrefs.enabledCheats(context, game)) }
+    var selected by remember { mutableStateOf(PurplePadGamePrefs.enabledCheats(context, game)) }
 
     fun downloadList() {
         loadState = CheatLoad.LOADING
@@ -92,94 +93,101 @@ fun GameMenuCheatsScreen(game: Game) {
         if (auto && !CheatRepository.isCached(context, game)) downloadList()
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-    ) {
-        item {
-            Text(
-                text = stringResource(R.string.purplepad_cheats_warning),
-                fontSize = 12.sp,
-                color = PurplePadMuted,
-            )
-        }
+    val selectableIds = cheats.filterNot { it.isHeader }.map { it.id }.toSet()
+    val selectedCount = selected.count { it in selectableIds }
 
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { showAddDialog = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = PurplePadPurple, contentColor = Color.White),
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = null)
-                    Text(text = stringResource(R.string.purplepad_cheats_add), modifier = Modifier.padding(start = 6.dp))
-                }
-                if (!CheatRepository.isCached(context, game) && loadState != CheatLoad.LOADING) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        ) {
+            item {
+                Notice(stringResource(R.string.purplepad_cheats_warning))
+            }
+
+            if (!CheatRepository.isCached(context, game) && loadState != CheatLoad.LOADING) {
+                item {
                     OutlinedButton(onClick = { downloadList() }) {
                         Text(text = stringResource(R.string.purplepad_cheats_download), color = PurplePadLavender)
                     }
                 }
             }
-        }
 
-        when (loadState) {
-            CheatLoad.LOADING ->
-                item {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CircularProgressIndicator(color = PurplePadLavender, strokeWidth = 2.dp, modifier = Modifier.padding(4.dp))
-                        Text(text = stringResource(R.string.purplepad_cheats_downloading), color = Color.White)
+            when (loadState) {
+                CheatLoad.LOADING ->
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            CircularProgressIndicator(color = PurplePadLavender, strokeWidth = 2.dp, modifier = Modifier.padding(4.dp))
+                            Text(text = stringResource(R.string.purplepad_cheats_downloading), color = Color.White)
+                        }
                     }
-                }
-            CheatLoad.NOT_FOUND -> item { Notice(stringResource(R.string.purplepad_cheats_not_found)) }
-            CheatLoad.ERROR -> item { Notice(stringResource(R.string.purplepad_cheats_error)) }
-            CheatLoad.IDLE -> Unit
-        }
+                CheatLoad.NOT_FOUND -> item { Notice(stringResource(R.string.purplepad_cheats_not_found)) }
+                CheatLoad.ERROR -> item { Notice(stringResource(R.string.purplepad_cheats_error)) }
+                CheatLoad.IDLE -> Unit
+            }
 
-        itemsIndexed(cheats, key = { index, cheat -> "$index-${cheat.id}" }) { index, cheat ->
-            val showCustomHeader = cheat.isCustom && (index == 0 || !cheats[index - 1].isCustom)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (showCustomHeader) SectionHeader(stringResource(R.string.purplepad_cheats_custom))
-                if (cheat.isHeader) {
-                    SectionHeader(cheat.description)
-                } else {
-                    CheatRow(
-                        cheat = cheat,
-                        checked = cheat.id in enabled,
-                        onCheckedChange = { on ->
-                            PurplePadGamePrefs.setCheatEnabled(context, game, cheat.id, on)
-                            enabled = PurplePadGamePrefs.enabledCheats(context, game)
-                        },
-                        onDelete =
-                            if (cheat.isCustom) {
-                                {
-                                    PurplePadGamePrefs.setCheatEnabled(context, game, cheat.id, false)
-                                    val remaining =
-                                        PurplePadGamePrefs.customCheats(context, game)
-                                            .filterNot { it.name == cheat.description && it.code == cheat.code }
-                                    PurplePadGamePrefs.setCustomCheats(context, game, remaining)
-                                    refresh++
-                                }
-                            } else {
-                                null
+            itemsIndexed(cheats, key = { index, cheat -> "$index-${cheat.id}" }) { index, cheat ->
+                val showCustomHeader = cheat.isCustom && (index == 0 || !cheats[index - 1].isCustom)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (showCustomHeader) SectionHeader(stringResource(R.string.purplepad_cheats_custom))
+                    if (cheat.isHeader) {
+                        SectionHeader(cheat.description)
+                    } else {
+                        CheatRow(
+                            cheat = cheat,
+                            checked = cheat.id in selected,
+                            onToggle = {
+                                selected = if (cheat.id in selected) selected - cheat.id else selected + cheat.id
                             },
-                    )
+                        )
+                    }
                 }
             }
         }
-    }
 
-    if (showAddDialog) {
-        AddCheatDialog(
-            isPsp = game.systemId == SystemID.PSP.dbname,
-            onDismiss = { showAddDialog = false },
-            onSave = { name, code ->
-                val custom = PurplePadGamePrefs.customCheats(context, game) + CustomCheat(name, code)
-                PurplePadGamePrefs.setCustomCheats(context, game, custom)
-                PurplePadGamePrefs.setCheatEnabled(context, game, Cheat(name, code, isCustom = true).id, true)
-                showAddDialog = false
-                refresh++
-            },
-        )
+        // Bottom bar: always visible above the list.
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(PurplePadSurface)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Button(
+                onClick = { selected = emptySet() },
+                enabled = selectedCount > 0,
+                modifier = Modifier.height(52.dp),
+                shape = RoundedCornerShape(26.dp),
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = PurplePadSurfaceHigh,
+                        contentColor = Color.White,
+                        disabledContainerColor = PurplePadSurfaceHigh,
+                        disabledContentColor = PurplePadMuted,
+                    ),
+            ) { Text(stringResource(R.string.purplepad_cheats_clear), fontWeight = FontWeight.SemiBold) }
+            Button(
+                onClick = {
+                    // Save exactly the ticked cheats, then close the menu: the game applies them on resume.
+                    val current = PurplePadGamePrefs.enabledCheats(context, game)
+                    (current + selected).forEach { id ->
+                        PurplePadGamePrefs.setCheatEnabled(context, game, id, id in selected)
+                    }
+                    onApply()
+                },
+                modifier = Modifier.weight(1f).height(52.dp),
+                shape = RoundedCornerShape(26.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PurplePadPurple, contentColor = Color.White),
+            ) {
+                Text(
+                    stringResource(R.string.purplepad_cheats_apply, selectedCount),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
     }
 }
 
@@ -214,8 +222,7 @@ private fun Notice(text: String) {
 private fun CheatRow(
     cheat: Cheat,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    onDelete: (() -> Unit)?,
+    onToggle: () -> Unit,
 ) {
     Row(
         modifier =
@@ -223,11 +230,28 @@ private fun CheatRow(
                 .fillMaxWidth()
                 .heightIn(min = 52.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(PurplePadSurfaceHigh)
+                .background(if (checked) Color(0xFF3F3550) else PurplePadSurfaceHigh)
+                .clickable(onClick = onToggle)
                 .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .then(
+                        if (checked) {
+                            Modifier.background(PurplePadPurple)
+                        } else {
+                            Modifier.border(2.dp, Color(0xFF6B6675), RoundedCornerShape(7.dp))
+                        },
+                    ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+        }
         Text(
             text = cheat.description,
             fontSize = 14.sp,
@@ -235,67 +259,6 @@ private fun CheatRow(
             color = Color.White,
             modifier = Modifier.weight(1f),
         )
-        if (onDelete != null) {
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.purplepad_cheats_delete), tint = PurplePadMuted)
-            }
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors =
-                SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = PurplePadPurple,
-                    uncheckedThumbColor = PurplePadMuted,
-                    uncheckedTrackColor = PurplePadBackground,
-                ),
-        )
     }
 }
 
-@Composable
-private fun AddCheatDialog(
-    isPsp: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (String, String) -> Unit,
-) {
-    var name by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.purplepad_cheats_add)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.purplepad_cheats_name)) },
-                    singleLine = true,
-                )
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it },
-                    label = { Text(stringResource(R.string.purplepad_cheats_code)) },
-                    placeholder = {
-                        Text(
-                            stringResource(
-                                if (isPsp) R.string.purplepad_cheats_code_hint_psp else R.string.purplepad_cheats_code_hint_psx,
-                            ),
-                        )
-                    },
-                    minLines = 3,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = name.isNotBlank() && code.isNotBlank(),
-                onClick = { onSave(name.trim(), code.trim()) },
-            ) { Text(stringResource(R.string.purplepad_save)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.purplepad_cancel)) }
-        },
-    )
-}

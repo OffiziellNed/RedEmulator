@@ -27,6 +27,7 @@ fun GameCoverImage(
     modifier: Modifier = Modifier,
     game: Game,
     colorFilter: ColorFilter? = null,
+    onAspectRatio: ((Float) -> Unit)? = null,
     placeholder: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -56,5 +57,12 @@ fun GameCoverImage(
         loading = { placeholder() },
         error = { placeholder() },
         onError = { index += 1 },
+        onSuccess = { state ->
+            // PurplePad: report the real box-art shape (width / height) so the tile can follow it.
+            val size = state.painter.intrinsicSize
+            if (model !is File && size.width > 0f && size.height > 0f) {
+                onAspectRatio?.invoke(size.width / size.height)
+            }
+        },
     )
 }

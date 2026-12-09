@@ -1,5 +1,12 @@
 package com.swordfish.lemuroid.app.mobile.feature.home
 
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,11 +49,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -194,14 +196,14 @@ private fun HomeContent(
     val counts =
         GameFilter.entries.associateWith { f -> allGames.count { f.matches(it) } }
 
-    LazyVerticalGrid(
+    LazyVerticalStaggeredGrid(
         modifier = modifier.fillMaxSize(),
-        columns = GridCells.Fixed(3),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 32.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        columns = StaggeredGridCells.Fixed(3),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 32.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalItemSpacing = 12.dp,
     ) {
-        item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
+        item(key = "header", span = StaggeredGridItemSpan.FullLine) {
             ScanHeader(
                 gameCount = allGames.size,
                 scanInProgress = scanInProgress,
@@ -210,7 +212,7 @@ private fun HomeContent(
         }
 
         if (allGames.isNotEmpty()) {
-            item(key = "filters", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "filters", span = StaggeredGridItemSpan.FullLine) {
                 FilterRow(
                     selected = filter,
                     counts = counts,
@@ -220,7 +222,7 @@ private fun HomeContent(
         }
 
         if (games != null && games.isEmpty() && !scanInProgress) {
-            item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
                 Text(
                     text = stringResource(R.string.red_home_empty),
                     style = MaterialTheme.typography.bodyLarge,
@@ -234,24 +236,20 @@ private fun HomeContent(
             }
         }
 
-        if (filter == GameFilter.ALL) {
-            // Grouped by system, each with its own title.
-            visibleGames
-                .groupBy { it.systemId }
-                .toSortedMap(compareBy<String>({ systemOrder(it) }, { it }))
-                .forEach { (systemId, systemGames) ->
-                    item(key = "section-$systemId", span = { GridItemSpan(maxLineSpan) }) {
-                        SectionTitle(title = sectionTitle(systemId), count = systemGames.size)
-                    }
-                    gameItems(systemGames, onGameClicked, onGameLongClick)
+        // Always grouped by system, each with its own title, in a fixed order.
+        visibleGames
+            .groupBy { it.systemId }
+            .toSortedMap(compareBy<String>({ systemOrder(it) }, { it }))
+            .forEach { (systemId, systemGames) ->
+                item(key = "section-$systemId", span = StaggeredGridItemSpan.FullLine) {
+                    SectionTitle(title = sectionTitle(systemId), count = systemGames.size)
                 }
-        } else {
-            gameItems(visibleGames, onGameClicked, onGameLongClick)
-        }
+                gameItems(systemGames, onGameClicked, onGameLongClick)
+            }
     }
 }
 
-private fun LazyGridScope.gameItems(
+private fun LazyStaggeredGridScope.gameItems(
     games: List<Game>,
     onGameClicked: (Game) -> Unit,
     onGameLongClick: (Game) -> Unit,
@@ -267,7 +265,15 @@ private fun LazyGridScope.gameItems(
 
 private val REGION_TAGS = Regex("\\s*[(\\[][^)\\]]*[)\\]]")
 
-/** PurplePad card: system strip, 3:4 cover, title in caps. No white borders. */
+/** Box shape a system's covers usually have (width / height), used until the real cover loads. */
+private fun defaultCoverAspect(systemId: String): Float =
+    when (systemId) {
+        SystemID.PSX.dbname -> 1f
+        SystemID.PSP.dbname -> 0.58f
+        else -> 0.75f
+    }
+
+/** PurplePad tile: just the cover, in its own shape, rounded; system badge on it, title below. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PurpleGameCard(
@@ -285,73 +291,73 @@ private fun PurpleGameCard(
             }
         }
     val displayTitle = game.title.replace(REGION_TAGS, "").trim().ifEmpty { game.title }
+    var aspect by remember(game.id) { mutableFloatStateOf(defaultCoverAspect(game.systemId)) }
 
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(PurplePadSurface)
+                .clip(RoundedCornerShape(14.dp))
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
-        Row(
+        Box(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                    .aspectRatio(aspect)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(PurplePadPurpleDeep),
         ) {
+            GameCoverImage(
+                modifier = Modifier.fillMaxSize(),
+                game = game,
+                onAspectRatio = { aspect = it.coerceIn(0.5f, 1.4f) },
+                placeholder = { CoverPlaceholder(displayTitle) },
+            )
             Text(
                 text = systemLabel,
-                fontSize = 10.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 0.6.sp,
                 color = PurplePadLavenderLight,
                 modifier =
                     Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(6.dp)
                         .clip(RoundedCornerShape(6.dp))
-                        .background(PurplePadPurpleDeep)
+                        .background(Color(0xBF242424))
                         .padding(horizontal = 6.dp, vertical = 2.dp),
             )
             if (game.isFavorite) {
-                Icon(
-                    imageVector = Icons.Filled.Star,
-                    contentDescription = stringResource(R.string.favorites),
-                    tint = PurplePadLavender,
-                    modifier = Modifier.size(14.dp),
-                )
+                Box(
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .size(22.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Color(0xB3242424)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = stringResource(R.string.favorites),
+                        tint = PurplePadLavender,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
             }
         }
-        GameCoverImage(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(3f / 4f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(PurplePadPurpleDeep),
-            game = game,
-            placeholder = { CoverPlaceholder(displayTitle) },
+        Text(
+            text = displayTitle,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = PurplePadLavenderLight,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
         )
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 40.dp)
-                    .padding(6.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = displayTitle.uppercase(),
-                fontSize = 10.5.sp,
-                lineHeight = 13.sp,
-                fontWeight = FontWeight.ExtraBold,
-                textAlign = TextAlign.Center,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }
 

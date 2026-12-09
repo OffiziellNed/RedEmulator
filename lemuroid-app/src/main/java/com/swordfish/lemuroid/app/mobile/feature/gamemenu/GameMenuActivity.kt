@@ -2,6 +2,15 @@
 
 package com.swordfish.lemuroid.app.mobile.feature.gamemenu
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.shape.CircleShape
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.PurplePadLavender
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -161,48 +170,51 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                     ?.let { GameMenuRoute.findByRoute(it) }
                     ?: GameMenuRoute.HOME
 
-            SideMenu {
+            SideMenu(
+                homePanel = currentRoute == GameMenuRoute.HOME,
+                onClose = { onResult { } },
+                topBar = {
                 TopAppBar(
-                    title = {
-                        // PurplePad: the menu's home shows which game is paused.
-                        val title =
-                            if (currentRoute == GameMenuRoute.HOME) {
-                                gameMenuRequest.game.title.replace(Regex("\\s*[(\\[][^)\\]]*[)\\]]"), "").trim()
-                            } else {
-                                stringResource(currentRoute.titleId)
-                            }
-                        Text(text = title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    },
-                    windowInsets = WindowInsets(0.dp),
-                    colors =
-                        TopAppBarDefaults.topAppBarColors(
-                            containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                        ),
-                    navigationIcon = {
-                        AnimatedContent(targetState = currentRoute.canGoBack(), label = "Back") { canGoBack ->
-                            if (canGoBack) {
-                                IconButton(onClick = { navController.popBackStack() }) {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.ArrowBack,
-                                        stringResource(R.string.back),
-                                    )
+                        title = {
+                            // PurplePad: the menu's home shows which game is paused.
+                            val title =
+                                if (currentRoute == GameMenuRoute.HOME) {
+                                    gameMenuRequest.game.title.replace(Regex("\\s*[(\\[][^)\\]]*[)\\]]"), "").trim()
+                                } else {
+                                    stringResource(currentRoute.titleId)
                                 }
-                            } else {
-                                IconButton(onClick = { onResult { } }) {
-                                    Icon(
-                                        Icons.Filled.Close,
-                                        stringResource(R.string.close),
-                                    )
+                            Text(text = title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        },
+                        windowInsets = WindowInsets(0.dp),
+                        colors =
+                            TopAppBarDefaults.topAppBarColors(
+                                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                            ),
+                        navigationIcon = {
+                            AnimatedContent(targetState = currentRoute.canGoBack(), label = "Back") { canGoBack ->
+                                if (canGoBack) {
+                                    IconButton(onClick = { navController.popBackStack() }) {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.ArrowBack,
+                                            stringResource(R.string.back),
+                                        )
+                                    }
+                                } else {
+                                    IconButton(onClick = { onResult { } }) {
+                                        Icon(
+                                            Icons.Filled.Close,
+                                            stringResource(R.string.close),
+                                        )
+                                    }
                                 }
                             }
-                        }
-                    },
-                )
-                Divider(modifier = Modifier.fillMaxWidth())
+                        },
+                    )
+                    Divider(modifier = Modifier.fillMaxWidth())
+                },
+            ) { navModifier ->
                 NavHost(
-                    modifier =
-                        Modifier
-                            .fillMaxSize(),
+                    modifier = navModifier,
                     navController = navController,
                     startDestination = GameMenuRoute.HOME.route,
                     enterTransition = { fadeIn() },
@@ -246,7 +258,7 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                         )
                     }
                     composable(GameMenuRoute.CHEATS) {
-                        GameMenuCheatsScreen(gameMenuRequest.game)
+                        GameMenuCheatsScreen(gameMenuRequest.game, onApply = { onResult { } })
                     }
                     composable(GameMenuRoute.OPTIONS) {
                         GameMenuCoreOptionsScreen(
@@ -262,24 +274,60 @@ class GameMenuActivity : RetrogradeComponentActivity() {
     }
 
     @Composable
-    private fun SideMenu(content: @Composable () -> Unit) {
-        BoxWithConstraints(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.CenterEnd,
-        ) {
-            // PurplePad: a sheet from the bottom when the phone is upright, a side panel when it is sideways.
+    private fun SideMenu(
+        homePanel: Boolean,
+        onClose: () -> Unit,
+        topBar: @Composable () -> Unit,
+        content: @Composable (Modifier) -> Unit,
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            // PurplePad: upright phone -> sheet from the bottom. Sideways -> the menu's home is a
+            // centred panel with everything visible and X on its corner; sub-pages use a side panel.
+            // The panel, top bar and NavHost keep the same place in the tree so navigation state survives.
             val isPortrait = maxHeight > maxWidth
-            if (isPortrait) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                    Surface(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .fillMaxHeight(0.72f)
-                                .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)),
-                        color = PurplePadSurface,
-                    ) {
-                        Column(modifier = Modifier.fillMaxSize()) {
+            val panel = !isPortrait && homePanel
+            val sidePanelWidth = minOf(maxWidth * 0.8f, 400f.dp)
+            val isTablet = minOf(maxWidth, maxHeight) >= 600.dp
+
+            val wrapperModifier =
+                when {
+                    panel ->
+                        Modifier
+                            .align(Alignment.Center)
+                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                            .padding(horizontal = if (isTablet) 40.dp else 24.dp, vertical = 16.dp)
+                            .widthIn(max = 1000.dp)
+                            .fillMaxWidth()
+                            .wrapContentHeight()
+                    isPortrait ->
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.72f)
+                    else ->
+                        Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .width(sidePanelWidth)
+                }
+            val shape =
+                when {
+                    panel -> RoundedCornerShape(if (isTablet) 28.dp else 22.dp)
+                    isPortrait -> RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+                    else -> MaterialTheme.shapes.large
+                }
+
+            Box(modifier = wrapperModifier) {
+                Surface(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .then(if (panel) Modifier.wrapContentHeight() else Modifier.fillMaxHeight())
+                            .clip(shape),
+                    color = PurplePadSurface,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (isPortrait) {
                             Box(
                                 modifier =
                                     Modifier
@@ -289,27 +337,31 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                                         .background(PurplePadOutline)
                                         .align(Alignment.CenterHorizontally),
                             )
-                            content()
                         }
+                        if (!panel) topBar()
+                        content(if (panel) Modifier.fillMaxWidth().wrapContentHeight() else Modifier.fillMaxSize())
                     }
                 }
-            } else {
-                val panelWidth =
-                    remember(maxWidth) {
-                        minOf(maxWidth * 0.8f, 400f.dp)
-                    }
-
-                Surface(
-                    modifier =
-                        Modifier
-                            .padding()
-                            .fillMaxHeight()
-                            .width(panelWidth)
-                            .clip(MaterialTheme.shapes.large),
-                    color = PurplePadSurface,
-                ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        content()
+                if (panel) {
+                    val closeSize = if (isTablet) 50.dp else 40.dp
+                    Box(
+                        modifier =
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 6.dp, y = (-14).dp)
+                                .size(closeSize)
+                                .clip(CircleShape)
+                                .background(PurplePadSurface)
+                                .border(2.dp, PurplePadLavender, CircleShape)
+                                .clickable(onClick = onClose),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.close),
+                            tint = androidx.compose.ui.graphics.Color.White,
+                            modifier = Modifier.size(if (isTablet) 22.dp else 18.dp),
+                        )
                     }
                 }
             }
