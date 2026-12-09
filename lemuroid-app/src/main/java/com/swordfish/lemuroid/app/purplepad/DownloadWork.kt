@@ -295,7 +295,14 @@ class DownloadWork(context: Context, params: WorkerParameters) : CoroutineWorker
 
         /** Splits pasted text into links (one per line or separated by spaces). */
         fun links(text: String): List<String> =
-            Regex("https?://\\S+").findAll(text).map { it.value.trimEnd(',', ';', ')') }.distinct().toList()
+            Regex(
+                "https?://\\S+|(?:[A-Za-z0-9-]+\\.)*(?:google\\.com|mediafire\\.com)/\\S+",
+                RegexOption.IGNORE_CASE,
+            ).findAll(text)
+                .map { it.value.trimEnd(',', ';', ')', '.', '"', '\'') }
+                .map { if (it.startsWith("http://", true) || it.startsWith("https://", true)) it else "https://$it" }
+                .distinct()
+                .toList()
 
         fun cancel(context: Context) {
             WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_NAME)

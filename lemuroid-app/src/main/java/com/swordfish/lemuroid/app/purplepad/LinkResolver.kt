@@ -69,7 +69,8 @@ class LinkResolver(private val client: OkHttpClient) {
             Regex("<input[^>]*type=\"hidden\"[^>]*name=\"([^\"]+)\"[^>]*value=\"([^\"]*)\"", RegexOption.IGNORE_CASE)
                 .findAll(html)
                 .joinToString("&") { "${it.groupValues[1]}=${it.groupValues[2]}" }
-        val target = form.replace("&amp;", "&") + (if (form.contains('?')) "&" else "?") + params
+        val action = form.replace("&amp;", "&").let { if (it.startsWith("/")) "https://drive.usercontent.google.com$it" else it }
+        val target = action + (if (action.contains('?')) "&" else "?") + params
         val second = request(target)
         if (second.isHtml()) {
             second.close()
@@ -151,14 +152,29 @@ class LinkResolver(private val client: OkHttpClient) {
 
     private fun openMediafire(url: String): Response {
         val html = request(url).use { it.body?.string().orEmpty() }
-        val scrambled =
-            Regex("data-scrambled-url=\"([^\"]+)\"").find(html)?.groupValues?.get(1)
-                ?.let { runCatching { String(Base64.decode(it, Base64.DEFAULT)) }.getOrNull() }
+        // The page has the real file address in several places; take the first one that is a full https link.
+        val candidates = mutableListOf<String>()
+        Regex("href=\"((?:https?:)?//download[0-9]*\\.mediafire\\.com/[^\"]+)\"").findAll(html).forEach { candidates += it.groupValues[1] }
+        Regex("data-scrambled-url=\"([^\"]+)\"").findAll(html).forEach { m ->
+            runCatching { String(Base64.decode(m.groupValues[1], Base64.DEFAULT)).trim() }.getOrNull()?.let { candidates += it }
+        }
+        Regex("aria-label=\"Download file\"[^>]*href=\"([^\"]+)\"").findAll(html).forEach { candidates += it.groupValues[1] }
+        Regex("id=\"downloadButton\"[^>]*href=\"([^\"]+)\"").findAll(html).forEach { candidates += it.groupValues[1] }
+        Regex("href=\"([^\"]+)\"[^>]*id=\"downloadButton\"").findAll(html).forEach { candidates += it.groupValues[1] }
+        Regex("(https?://download[0-9]*\\.mediafire\\.com/[^\"'\\s<>]+)").findAll(html).forEach { candidates += it.groupValues[1] }
+
         val direct =
-            scrambled
-                ?: Regex("href=\"(https?://download[0-9]*\\.mediafire\\.com/[^\"]+)\"").find(html)?.groupValues?.get(1)
-                ?: Regex("aria-label=\"Download file\"[^>]*href=\"([^\"]+)\"").find(html)?.groupValues?.get(1)
-                ?: throw LinkException("Tidak menemukan tombol download di halaman Mediafire.")
+            candidates
+                .map { it.replace("&amp;", "&").trim() }
+                .map { if (it.startsWith("//")) "https:$it" else it }
+                .firstOrNull { it.startsWith("http://") || it.startsWith("https://") }
+                ?: throw LinkException(
+                    if (html.contains("File Removed", true) || html.contains("deleted", true)) {
+                        "File Mediafire ini sudah dihapus atau tidak tersedia."
+                    } else {
+                        "Tidak menemukan tombol download di halaman Mediafire: $url"
+                    },
+                )
         val response = request(direct)
         if (response.isHtml()) {
             response.close()
