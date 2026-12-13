@@ -109,6 +109,27 @@ class DownloadWork(context: Context, params: WorkerParameters) : CoroutineWorker
         link: String,
         root: File,
     ) {
+        // A file address caught from the in-app Mediafire page, with the page's cookies.
+        parseDirect(link)?.let { direct ->
+            setProgress(workDataOf(KEY_NAME to direct.name))
+            val builder =
+                okhttp3.Request.Builder()
+                    .url(direct.url)
+                    .header("User-Agent", direct.userAgent)
+            direct.referer?.let { builder.header("Referer", it) }
+            direct.cookies?.let { builder.header("Cookie", it) }
+            val response = client.newCall(builder.build()).execute()
+            if (!response.isSuccessful) {
+                response.close()
+                if (response.code == 403 || response.code == 404 || response.code == 410) {
+                    throw LinkResolver.LinkException("Link Mediafire untuk ${direct.name} sudah kedaluwarsa. Buka lagi link-nya dari halaman Download.")
+                }
+                throw java.io.IOException("HTTP ${response.code}")
+            }
+            val file = save(response, root, direct.name, 1, 1, keepName = false)
+            extractIfWanted(file)
+            return
+        }
         val ambiguous = LinkResolver.ambiguousDriveId(link)
         val folderId =
             LinkResolver.driveFolderId(link)
@@ -392,6 +413,52 @@ class DownloadWork(context: Context, params: WorkerParameters) : CoroutineWorker
                         .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                         .build(),
                 )
+        }
+
+        private const val DIRECT_PREFIX = "direct:"
+
+        class Direct(val url: String, val name: String, val userAgent: String, val cookies: String?, val referer: String?)
+
+        /** Queues a file address caught from the in-app Mediafire page. */
+        fun enqueueDirect(
+            context: Context,
+            url: String,
+            name: String,
+            userAgent: String,
+            cookies: String?,
+            referer: String?,
+        ) {
+            val json =
+                org.json.JSONObject()
+                    .put("url", url)
+                    .put("name", LinkResolver.safeName(name))
+                    .put("ua", userAgent)
+                    .put("cookies", cookies ?: "")
+                    .put("referer", referer ?: "")
+            enqueue(context, listOf(DIRECT_PREFIX + json.toString()))
+        }
+
+        fun parseDirect(item: String): Direct? {
+            if (!item.startsWith(DIRECT_PREFIX)) return null
+            return runCatching {
+                val o = org.json.JSONObject(item.removePrefix(DIRECT_PREFIX))
+                Direct(
+                    o.getString("url"),
+                    o.getString("name"),
+                    o.getString("ua"),
+                    o.optString("cookies").ifEmpty { null },
+                    o.optString("referer").ifEmpty { null },
+                )
+            }.getOrNull()
+        }
+
+        /** Short label for a queued item, shown on the Download page. */
+        fun displayName(item: String?): String {
+            if (item == null) return "Download"
+            parseDirect(item)?.let { return it.name }
+            if (LinkResolver.driveFolderId(item) != null) return "Folder Google Drive"
+            if (item.contains("drive.google.com") || item.contains("drive.usercontent.google.com")) return "File Google Drive"
+            return runCatching { android.net.Uri.parse(item).host?.removePrefix("www.") }.getOrNull() ?: item
         }
 
         /** Splits pasted text into links (one per line or separated by spaces). */

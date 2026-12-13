@@ -43,6 +43,11 @@
         android:supportsRtl="true"
         android:theme="@style/LemuroidMaterialTheme">
         <activity
+            android:name="com.swordfish.lemuroid.app.purplepad.MediafireBrowserActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:theme="@style/LemuroidMaterialTheme" />
+        <activity
             android:name="com.swordfish.lemuroid.app.mobile.feature.main.MainActivity"
             android:exported="true">
             <intent-filter>

@@ -1,5 +1,13 @@
 package com.swordfish.lemuroid.app.mobile.feature.main
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.filled.Download
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.PurplePadSurfaceHigh
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.PurplePadPurple
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -180,15 +188,39 @@ fun LemuroidTopBarActions(
     operationsInProgress: Boolean,
     onHelpPressed: () -> Unit,
 ) {
-    Row {
-        IconButton(
-            onClick = { onHelpPressed() },
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = stringResource(R.string.mobile_settings_help),
-                tint = MaterialTheme.colorScheme.onBackground
-            )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        // PurplePad: download page button, with how many links are waiting.
+        if (route == MainRoute.HOME) {
+            val queue by remember { com.swordfish.lemuroid.app.purplepad.DownloadQueue.flow(context) }.collectAsState()
+            val waiting = queue.orEmpty().size
+            Box {
+                IconButton(
+                    onClick = { navController.navigate(MainRoute.DOWNLOAD.route) },
+                    modifier = Modifier.clip(CircleShape).background(PurplePadSurfaceHigh),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Download,
+                        contentDescription = stringResource(R.string.purplepad_download_title),
+                        tint = PurplePadLavender,
+                    )
+                }
+                if (waiting > 0) {
+                    Text(
+                        text = waiting.toString(),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        modifier =
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .clip(CircleShape)
+                                .background(PurplePadPurple)
+                                .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(4.dp))
         }
         if (saveSyncEnabled) {
             IconButton(

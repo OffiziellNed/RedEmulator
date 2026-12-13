@@ -72,7 +72,7 @@ fun SettingsScreen(
         }
 
     LemuroidSettingsPage(modifier = modifier) {
-        PurplePadDownloadSettings()
+        PurplePadCheatSettings()
         RomsSettings(
             state = state,
             onChangeFolder = { viewModel.changeLocalStorageFolder() },

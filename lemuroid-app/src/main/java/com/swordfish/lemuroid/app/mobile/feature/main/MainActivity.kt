@@ -291,6 +291,11 @@ class MainActivity : RetrogradeComponentActivity(), BusyActivity {
                                 onGameFavoriteToggle = onGameFavoriteToggle,
                             )
                         }
+                        composable(MainRoute.DOWNLOAD) {
+                            com.swordfish.lemuroid.app.mobile.feature.download.PurplePadDownloadScreen(
+                                modifier = Modifier.padding(padding),
+                            )
+                        }
                         composable(MainRoute.SETTINGS) {
                             SettingsScreen(
                                 modifier = Modifier.padding(padding),

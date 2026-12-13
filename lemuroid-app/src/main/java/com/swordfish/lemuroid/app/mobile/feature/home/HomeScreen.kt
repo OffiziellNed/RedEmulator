@@ -5,11 +5,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
-import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -231,14 +231,15 @@ private fun HomeContent(
     val counts =
         GameFilter.entries.associateWith { f -> allGames.count { f.matches(it) } }
 
-    LazyVerticalStaggeredGrid(
+    // Rows filled left to right; each cover keeps its own shape, aligned to the top of its row.
+    LazyVerticalGrid(
         modifier = modifier.fillMaxSize(),
-        columns = StaggeredGridCells.Fixed(3),
+        columns = GridCells.Fixed(3),
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 32.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalItemSpacing = 12.dp,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "header", span = StaggeredGridItemSpan.FullLine) {
+        item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
             val percent by ScanProgress.percent.collectAsState()
             ScanHeader(
                 gameCount = allGames.size,
@@ -249,7 +250,7 @@ private fun HomeContent(
         }
 
         if (allGames.isNotEmpty()) {
-            item(key = "filters", span = StaggeredGridItemSpan.FullLine) {
+            item(key = "filters", span = { GridItemSpan(maxLineSpan) }) {
                 FilterRow(
                     selected = filter,
                     counts = counts,
@@ -259,7 +260,7 @@ private fun HomeContent(
         }
 
         if (games != null && games.isEmpty() && !scanInProgress) {
-            item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
+            item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     text = stringResource(R.string.red_home_empty),
                     style = MaterialTheme.typography.bodyLarge,
@@ -278,7 +279,7 @@ private fun HomeContent(
             .groupBy { it.systemId }
             .toSortedMap(compareBy<String>({ systemOrder(it) }, { it }))
             .forEach { (systemId, systemGames) ->
-                item(key = "section-$systemId", span = StaggeredGridItemSpan.FullLine) {
+                item(key = "section-$systemId", span = { GridItemSpan(maxLineSpan) }) {
                     SectionTitle(title = sectionTitle(systemId), count = systemGames.size)
                 }
                 gameItems(systemGames, onGameClicked, onGameLongClick)
@@ -286,7 +287,7 @@ private fun HomeContent(
     }
 }
 
-private fun LazyStaggeredGridScope.gameItems(
+private fun LazyGridScope.gameItems(
     games: List<Game>,
     onGameClicked: (Game) -> Unit,
     onGameLongClick: (Game) -> Unit,

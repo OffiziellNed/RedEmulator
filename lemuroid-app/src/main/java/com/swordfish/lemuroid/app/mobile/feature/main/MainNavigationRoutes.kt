@@ -62,6 +62,12 @@ enum class MainRoute(
         parent = SYSTEMS,
         listOf(navArgument("metaSystemId") { type = NavType.StringType }),
     ),
+    DOWNLOAD(
+        route = "download",
+        titleId = R.string.purplepad_download_title,
+        parent = HOME,
+        showBottomNavigation = false,
+    ),
     SETTINGS(
         route = "settings/home",
         titleId = R.string.title_settings,
