@@ -785,7 +785,7 @@ data class GameSystem(
                         ),
                     ),
                     uniqueExtensions = listOf(),
-                    supportedExtensions = listOf("iso", "pbp", "chd", "cue", "m3u"),
+                    supportedExtensions = listOf("iso", "pbp", "chd", "cue", "m3u", "bin", "img"),
                     scanOptions =
                         ScanOptions(
                             scanByFilename = false,

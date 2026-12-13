@@ -87,13 +87,16 @@ object StorageFilesMerger {
             .asSequence()
             .filter { it.extension == "cue" }
             .forEach {
-                val requestedFileNames = extractBinFiles(storageProvider, it.uri).toSet()
-                val givenFileNames = allFiles[it]?.map { it.name }?.toSet() ?: setOf()
+                val requestedFileNames = extractBinFiles(storageProvider, it.uri).map { name -> name.lowercase() }.toSet()
+                val givenFileNames = allFiles[it]?.map { file -> file.name.lowercase() }?.toSet() ?: setOf()
 
                 if (requestedFileNames != givenFileNames) toBeRemoved.add(it)
             }
 
-        toBeRemoved.forEach { allFiles.remove(it) }
+        // PurplePad: keep the .bin files of a broken .cue as games of their own (playable directly).
+        toBeRemoved.forEach { cue ->
+            allFiles.remove(cue)?.forEach { bin -> allFiles[bin] = listOf() }
+        }
     }
 
     private fun mergeBinCueFiles(
@@ -108,9 +111,10 @@ object StorageFilesMerger {
             .forEach { cueFile ->
                 val requestedBinFiles = extractBinFiles(storageProvider, cueFile.uri)
 
+                val requested = requestedBinFiles.map { it.lowercase() }.toSet()
                 val binFiles =
                     allFiles
-                        .filter { it.key.name in requestedBinFiles }
+                        .filter { it.key.name.lowercase() in requested }
 
                 allFiles[cueFile] = (allFiles[cueFile] ?: listOf()) +
                     binFiles.flatMap {

@@ -26,21 +26,19 @@ object ManualGamePicker {
             toast(context, "File ini tidak bisa dibaca. Pilih dari penyimpanan HP atau kartu SD.")
             return
         }
+        // A .bin with a matching .cue next to it is added through the .cue (keeps music tracks);
+        // a .bin on its own is played directly.
         val game =
             when (file.extension.lowercase()) {
-                // A .bin needs its .cue next to it.
                 "bin", "img" ->
-                    file.parentFile?.listFiles()?.firstOrNull { it.extension.equals("cue", true) && it.nameWithoutExtension == file.nameWithoutExtension }
-                        ?: file.parentFile?.listFiles()?.firstOrNull { it.extension.equals("cue", true) }
+                    file.parentFile?.listFiles()?.firstOrNull {
+                        it.extension.equals("cue", true) && it.nameWithoutExtension.equals(file.nameWithoutExtension, true)
+                    } ?: file
                 else -> file
             }
-        if (game == null) {
-            toast(context, "File .bin butuh file .cue di folder yang sama.")
-            return
-        }
         val system = PurplePadSystemGuess.guess(game)
         if (system == null) {
-            toast(context, "Bukan file game PS1/PSP (.cue, .chd, .iso, .cso, .pbp, .m3u).")
+            toast(context, "Bukan file game PS1/PSP (.bin, .cue, .chd, .iso, .cso, .pbp, .m3u).")
             return
         }
         PurplePadManualGames.add(context, game.absolutePath)

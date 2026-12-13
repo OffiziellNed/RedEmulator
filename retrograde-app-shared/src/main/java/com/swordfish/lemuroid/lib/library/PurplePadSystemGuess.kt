@@ -14,6 +14,9 @@ object PurplePadSystemGuess {
     fun guess(file: File): SystemID? {
         return when (file.extension.lowercase()) {
             "cue", "chd", "m3u" -> SystemID.PSX
+            // A loose .bin/.img (no .cue): played directly if it is a PS1 data disc. Audio tracks
+            // ("Track 02.bin"...) have no data header and are left out so they don't show up as games.
+            "bin", "img" -> if (isPs1DataImage(file)) SystemID.PSX else null
             "cso" -> SystemID.PSP
             "iso" -> isoSystem(file)
             "pbp" -> if (containsAny(file, 512 * 1024, "PSISOIMG", "PSTITLEIMG")) SystemID.PSX else SystemID.PSP
@@ -26,6 +29,23 @@ object PurplePadSystemGuess {
         val path = uri.path ?: return null
         return guess(File(path))
     }
+
+    private val CD_SYNC = byteArrayOf(0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0)
+
+    /** Raw CD image (2352-byte sectors, starts with the sync pattern) or plain 2048-byte ISO data. */
+    fun isPs1DataImage(file: File): Boolean =
+        runCatching {
+            RandomAccessFile(file, "r").use { raf ->
+                if (raf.length() < 0x9000) return@use false
+                val head = ByteArray(12)
+                raf.readFully(head)
+                if (head.contentEquals(CD_SYNC)) return@use true
+                val iso = ByteArray(5)
+                raf.seek(0x8001)
+                raf.readFully(iso)
+                String(iso, Charsets.US_ASCII) == "CD001"
+            }
+        }.getOrDefault(false)
 
     /** ISO 9660: the system identifier at byte 0x8008 says "PSP GAME" on UMDs and "PLAYSTATION" on PS1 discs. */
     private fun isoSystem(file: File): SystemID {
