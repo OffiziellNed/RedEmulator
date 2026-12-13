@@ -170,7 +170,7 @@ class HomeViewModel(
     }
 
     private fun indexingInProgress(appContext: Context) =
-        PendingOperationsMonitor(appContext).anyLibraryOperationInProgress()
+        PendingOperationsMonitor(appContext).libraryIndexInProgress()
 
     private fun discoveryGames(retrogradeDb: RetrogradeDatabase) =
         retrogradeDb.gameDao().selectFirstNotPlayed(CAROUSEL_MAX_ITEMS)

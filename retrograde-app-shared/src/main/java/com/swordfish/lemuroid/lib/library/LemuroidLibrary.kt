@@ -59,8 +59,11 @@ class LemuroidLibrary(
         } catch (e: Throwable) {
             Timber.e("Library indexing stopped due to exception", e)
         } finally {
-            cleanUp(startedAtMs)
-            ScanProgress.finish()
+            try {
+                cleanUp(startedAtMs)
+            } finally {
+                ScanProgress.finish()
+            }
         }
 
         val executionTime = System.currentTimeMillis() - startedAtMs

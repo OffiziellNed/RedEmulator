@@ -1,5 +1,8 @@
 package com.swordfish.lemuroid.app.mobile.feature.main
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
@@ -189,6 +192,20 @@ fun LemuroidTopBarActions(
     onHelpPressed: () -> Unit,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
+        // PurplePad: pick a game file by hand (when the scan does not find it).
+        if (route == MainRoute.HOME) {
+            val picker =
+                rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) com.swordfish.lemuroid.app.purplepad.ManualGamePicker.onPicked(context, uri)
+                }
+            IconButton(onClick = { picker.launch(arrayOf("*/*")) }) {
+                Icon(
+                    imageVector = Icons.Outlined.FolderOpen,
+                    contentDescription = "Cari file game",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+        }
         // PurplePad: download page button, with how many links are waiting.
         if (route == MainRoute.HOME) {
             val queue by remember { com.swordfish.lemuroid.app.purplepad.DownloadQueue.flow(context) }.collectAsState()

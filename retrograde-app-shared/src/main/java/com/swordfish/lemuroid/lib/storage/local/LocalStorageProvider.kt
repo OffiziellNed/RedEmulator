@@ -89,6 +89,14 @@ class LocalStorageProvider(
                     found += games.map { BaseStorageFile(it.name, it.length(), it.toUri(), it.path) }
                 }
             }
+            // Files picked by hand are always included, even outside the walked folders.
+            val seen = found.flatten().map { it.path }.toSet()
+            val manual =
+                com.swordfish.lemuroid.lib.library.PurplePadManualGames.all(context)
+                    .map { File(it) }
+                    .filter { it.exists() && it.path !in seen }
+                    .map { BaseStorageFile(it.name, it.length(), it.toUri(), it.path) }
+            if (manual.isNotEmpty()) found += manual
             com.swordfish.lemuroid.lib.library.ScanProgress.found(found.sumOf { it.size })
             found.forEach { emit(it) }
         }

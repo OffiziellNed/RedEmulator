@@ -38,6 +38,7 @@ class LibretroDBMetadataProvider(private val ovgdbManager: LibretroDBManager) :
                     ?: findByUniqueExtension(storageFile)
                     ?: findByKnownSystem(storageFile)
                     ?: findByPathAndSupportedExtension(storageFile)
+                    ?: findByPurplePadGuess(storageFile)
             }.getOrElse {
                 Timber.e("Error in retrieving $storageFile metadata: $it... Skipping.")
                 null
@@ -120,6 +121,18 @@ class LibretroDBMetadataProvider(private val ovgdbManager: LibretroDBManager) :
         if (file.serial == null) return null
         return db.gameDao().findBySerial(file.serial!!)
             ?.let { convertToGameMetadata(it) }
+    }
+
+    /** PurplePad: last resort for PS1/PSP files the database does not know (see PurplePadSystemGuess). */
+    private fun findByPurplePadGuess(file: StorageFile): GameMetadata? {
+        val system = com.swordfish.lemuroid.lib.library.PurplePadSystemGuess.guess(file.uri) ?: return null
+        return GameMetadata(
+            name = file.extensionlessName,
+            romName = file.name,
+            thumbnail = null,
+            system = system.dbname,
+            developer = null,
+        )
     }
 
     private fun findByKnownSystem(file: StorageFile): GameMetadata? {

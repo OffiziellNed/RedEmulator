@@ -26,6 +26,11 @@ class PendingOperationsMonitor(private val appContext: Context) {
         return operationsInProgress(Operation.SAVES_SYNC_ONE_SHOT, Operation.SAVES_SYNC_PERIODIC)
     }
 
+    /** PurplePad: only the library scan itself (not core downloads), for the home scan indicator. */
+    fun libraryIndexInProgress(): Flow<Boolean> {
+        return operationsInProgress(Operation.LIBRARY_INDEX)
+    }
+
     fun anyLibraryOperationInProgress(): Flow<Boolean> {
         return operationsInProgress(Operation.LIBRARY_INDEX, Operation.CORE_UPDATE)
     }
