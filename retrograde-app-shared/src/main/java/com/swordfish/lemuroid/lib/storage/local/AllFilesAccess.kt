@@ -20,6 +20,8 @@ object AllFilesAccess {
         setOf(
             "cue", "bin", "img", "chd", "pbp", "m3u", "ccd", "sub", "ecm", "mds", "mdf",
             "iso", "cso",
+            // Nintendo
+            "nes", "smc", "sfc", "gb", "gbc", "gba", "n64", "z64", "v64", "nds",
         )
 
     private val SKIPPED_PATHS =

@@ -10,8 +10,8 @@ plugins {
 
 android {
     defaultConfig {
-        versionCode = 16
-        versionName = "1.8.2" // Core downloads use CORES_VERSION in lemuroid-app-ext-free, not this
+        versionCode = 17
+        versionName = "1.9.0" // Core downloads use CORES_VERSION in lemuroid-app-ext-free, not this
         applicationId = "com.offiziellned.redemulator"
     }
     flavorDimensions += listOf("opensource", "cores")

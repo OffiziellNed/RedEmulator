@@ -50,6 +50,8 @@ object PurplePadGameApplier {
 
     // ------------------------------------------------------------------ cheats
 
+    @Volatile private var cheatsWereApplied = false
+
     /** Returns how many cheats were switched on. */
     fun applyCheats(
         context: Context,
@@ -66,6 +68,9 @@ object PurplePadGameApplier {
         if (game.systemId == SystemID.PSP.dbname) {
             view.updateVariables(Variable("ppsspp_cheats", "enabled"))
         }
+        // Nothing to switch on and nothing was on before: leave the core alone.
+        if (codes.isEmpty() && !cheatsWereApplied) return 0
+        cheatsWereApplied = true
         // Clear the core's list, then hand it only the ticked cheats, numbered from 0.
         // Runs on the emulation thread without making the caller wait.
         view.queueEvent {
@@ -82,11 +87,15 @@ object PurplePadGameApplier {
 
     private const val TAG_LISTENER = 0x50504144 // "PPAD"
 
+    /** The DS shows two screens (one for touch): zooming or stretching would cut one off. */
+    fun supportsScreenModes(game: Game) = game.systemId != SystemID.NDS.dbname
+
     fun applyScreenMode(
         context: Context,
         game: Game,
         view: GLRetroView,
     ) {
+        if (!supportsScreenModes(game)) return
         val mode = PurplePadGamePrefs.screenMode(context, game)
         val contentAspect = contentAspect(game)
         if (view.getTag(TAG_LISTENER) == null) {
@@ -102,6 +111,8 @@ object PurplePadGameApplier {
     private fun contentAspect(game: Game): Float =
         when (game.systemId) {
             SystemID.PSP.dbname -> 480f / 272f
+            SystemID.GB.dbname, SystemID.GBC.dbname -> 160f / 144f
+            SystemID.GBA.dbname -> 240f / 160f
             else -> 4f / 3f
         }
 

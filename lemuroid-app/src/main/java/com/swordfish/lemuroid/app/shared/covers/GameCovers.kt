@@ -47,11 +47,13 @@ object GameCovers {
         return list
     }
 
-    /** Loads the bundled box art list in the background, then lets images refresh. */
-    suspend fun warmUp(context: Context) {
-        if (BoxArtIndex.isLoaded) return
-        withContext(Dispatchers.IO) { BoxArtIndex.load(context.applicationContext) }
-        iconsVersionState.value = iconsVersionState.value + 1
+    /** Loads the bundled box art lists of these systems in the background, then lets images refresh. */
+    suspend fun warmUp(
+        context: Context,
+        systemIds: Set<String>,
+    ) {
+        val changed = withContext(Dispatchers.IO) { BoxArtIndex.load(context.applicationContext, systemIds) }
+        if (changed) iconsVersionState.value = iconsVersionState.value + 1
     }
 
     /** True when the game file may carry an icon we have not cached yet. */

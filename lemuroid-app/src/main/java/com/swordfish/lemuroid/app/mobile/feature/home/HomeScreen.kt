@@ -1,5 +1,7 @@
 package com.swordfish.lemuroid.app.mobile.feature.home
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.swordfish.lemuroid.lib.library.ScanProgress
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -185,14 +187,26 @@ private fun openAllFilesAccessSettings(context: Context) {
         .recoverCatching { context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
 }
 
-/** Red Emulator: how the home grid is filtered. */
-private enum class GameFilter { ALL, PS1, PSP }
+/** Home filter value that shows every game; any other value is a system id. */
+private const val FILTER_ALL = "all"
 
-private fun GameFilter.matches(game: Game): Boolean =
-    when (this) {
-        GameFilter.ALL -> true
-        GameFilter.PS1 -> game.systemId == SystemID.PSX.dbname
-        GameFilter.PSP -> game.systemId == SystemID.PSP.dbname
+/** Fixed order of the systems on the home page. */
+private val SYSTEM_ORDER =
+    listOf(
+        SystemID.PSX, SystemID.PSP, SystemID.NES, SystemID.SNES, SystemID.GB,
+        SystemID.GBC, SystemID.GBA, SystemID.N64, SystemID.NDS,
+    ).map { it.dbname }
+
+/** Short name for badges and filters: PS1, PSP, NES, GBA... */
+@Composable
+private fun systemLabel(systemId: String): String =
+    when (systemId) {
+        SystemID.PSX.dbname -> stringResource(R.string.red_filter_ps1)
+        SystemID.PSP.dbname -> stringResource(R.string.red_filter_psp)
+        else -> {
+            val resId = runCatching { GameSystem.findById(systemId).shortTitleResId }.getOrNull()
+            if (resId != null) stringResource(resId) else systemId.uppercase()
+        }
     }
 
 @Composable
@@ -207,13 +221,8 @@ private fun sectionTitle(systemId: String): String =
         }
     }
 
-/** PS1 first, then PSP, then anything else the scan found. */
-private fun systemOrder(systemId: String): Int =
-    when (systemId) {
-        SystemID.PSX.dbname -> 0
-        SystemID.PSP.dbname -> 1
-        else -> 2
-    }
+/** PS1 and PSP first, then Nintendo from old to new, then anything else the scan found. */
+private fun systemOrder(systemId: String): Int = SYSTEM_ORDER.indexOf(systemId).let { if (it < 0) SYSTEM_ORDER.size else it }
 
 @Composable
 private fun HomeContent(
@@ -224,12 +233,16 @@ private fun HomeContent(
     onGameClicked: (Game) -> Unit,
     onGameLongClick: (Game) -> Unit,
 ) {
-    var filterName by rememberSaveable { mutableStateOf(GameFilter.ALL.name) }
-    val filter = GameFilter.valueOf(filterName)
+    var filterName by rememberSaveable { mutableStateOf(FILTER_ALL) }
     val allGames = games.orEmpty()
-    val visibleGames = allGames.filter { filter.matches(it) }
+    // One filter per system that actually has games, in the same order as the sections.
     val counts =
-        GameFilter.entries.associateWith { f -> allGames.count { f.matches(it) } }
+        allGames
+            .groupingBy { it.systemId }
+            .eachCount()
+            .toSortedMap(compareBy<String>({ systemOrder(it) }, { it }))
+    val filter = if (filterName in counts) filterName else FILTER_ALL
+    val visibleGames = if (filter == FILTER_ALL) allGames else allGames.filter { it.systemId == filter }
 
     // Rows filled left to right; each cover keeps its own shape, aligned to the top of its row.
     LazyVerticalGrid(
@@ -253,8 +266,9 @@ private fun HomeContent(
             item(key = "filters", span = { GridItemSpan(maxLineSpan) }) {
                 FilterRow(
                     selected = filter,
+                    total = allGames.size,
                     counts = counts,
-                    onSelected = { filterName = it.name },
+                    onSelected = { filterName = it },
                 )
             }
         }
@@ -308,6 +322,10 @@ private fun defaultCoverAspect(systemId: String): Float =
     when (systemId) {
         SystemID.PSX.dbname -> 1f
         SystemID.PSP.dbname -> 0.58f
+        SystemID.NES.dbname -> 0.73f
+        SystemID.SNES.dbname, SystemID.N64.dbname -> 1.4f
+        SystemID.GB.dbname, SystemID.GBC.dbname, SystemID.GBA.dbname -> 1f
+        SystemID.NDS.dbname -> 1.1f
         else -> 0.75f
     }
 
@@ -319,15 +337,7 @@ private fun PurpleGameCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val systemLabel =
-        when (game.systemId) {
-            SystemID.PSX.dbname -> stringResource(R.string.red_filter_ps1)
-            SystemID.PSP.dbname -> stringResource(R.string.red_filter_psp)
-            else -> {
-                val resId = runCatching { GameSystem.findById(game.systemId).shortTitleResId }.getOrNull()
-                if (resId != null) stringResource(resId) else game.systemId.uppercase()
-            }
-        }
+    val badge = systemLabel(game.systemId)
     val displayTitle = game.title.replace(REGION_TAGS, "").trim().ifEmpty { game.title }
     var aspect by remember(game.id) { mutableFloatStateOf(defaultCoverAspect(game.systemId)) }
 
@@ -348,11 +358,11 @@ private fun PurpleGameCard(
             GameCoverImage(
                 modifier = Modifier.fillMaxSize(),
                 game = game,
-                onAspectRatio = { aspect = it.coerceIn(0.5f, 1.4f) },
+                onAspectRatio = { aspect = it.coerceIn(0.5f, 1.5f) },
                 placeholder = { CoverPlaceholder(displayTitle) },
             )
             Text(
-                text = systemLabel,
+                text = badge,
                 fontSize = 9.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 0.6.sp,
@@ -423,21 +433,18 @@ private fun CoverPlaceholder(title: String) {
 
 @Composable
 private fun FilterRow(
-    selected: GameFilter,
-    counts: Map<GameFilter, Int>,
-    onSelected: (GameFilter) -> Unit,
+    selected: String,
+    total: Int,
+    counts: Map<String, Int>,
+    onSelected: (String) -> Unit,
 ) {
+    // Slides sideways when there are more systems than fit.
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        GameFilter.entries.forEach { f ->
-            val label =
-                when (f) {
-                    GameFilter.ALL -> stringResource(R.string.red_filter_all)
-                    GameFilter.PS1 -> stringResource(R.string.red_filter_ps1)
-                    GameFilter.PSP -> stringResource(R.string.red_filter_psp)
-                }
+        (listOf(FILTER_ALL) + counts.keys).forEach { f ->
+            val label = if (f == FILTER_ALL) stringResource(R.string.red_filter_all) else systemLabel(f)
             val isSelected = f == selected
             Box(
                 modifier =
@@ -450,7 +457,7 @@ private fun FilterRow(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "$label ${counts[f] ?: 0}",
+                    text = "$label ${if (f == FILTER_ALL) total else counts[f] ?: 0}",
                     fontSize = 13.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                     color = if (isSelected) PurplePadBackground else Color.White,

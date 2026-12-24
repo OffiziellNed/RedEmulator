@@ -38,12 +38,12 @@ object ManualGamePicker {
             }
         val system = PurplePadSystemGuess.guess(game)
         if (system == null) {
-            toast(context, "Bukan file game PS1/PSP (.bin, .cue, .chd, .iso, .cso, .pbp, .m3u).")
+            toast(context, "Bukan file game yang didukung (PS1, PSP, NES, SNES, Game Boy, GBA, N64, DS).")
             return
         }
         PurplePadManualGames.add(context, game.absolutePath)
         LibraryIndexScheduler.scheduleLibrarySync(context.applicationContext)
-        val label = if (system == SystemID.PSP) "PSP" else "PS1"
+        val label = if (system == SystemID.PSX) "PS1" else system.dbname.uppercase()
         toast(context, "${game.nameWithoutExtension} ($label) ditambahkan, sedang dimasukkan ke daftar…")
     }
 

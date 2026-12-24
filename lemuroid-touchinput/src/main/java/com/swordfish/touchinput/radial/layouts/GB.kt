@@ -7,10 +7,7 @@ import androidx.compose.ui.Modifier
 import com.swordfish.touchinput.radial.controls.LemuroidControlCross
 import com.swordfish.touchinput.radial.controls.LemuroidControlFaceButtons
 import com.swordfish.touchinput.radial.layouts.shared.ComposeTouchLayouts
-import com.swordfish.touchinput.radial.layouts.shared.SecondaryButtonMenu
 import com.swordfish.touchinput.radial.layouts.shared.SecondaryButtonMenuPlaceholder
-import com.swordfish.touchinput.radial.layouts.shared.SecondaryButtonSelect
-import com.swordfish.touchinput.radial.layouts.shared.SecondaryButtonStart
 import com.swordfish.touchinput.radial.settings.TouchControllerSettingsManager
 import com.swordfish.touchinput.radial.ui.LemuroidButtonForeground
 import gg.padkit.PadKitScope
@@ -28,7 +25,7 @@ fun PadKitScope.GBLeft(
         modifier = modifier,
         primaryDial = { LemuroidControlCross(id = Id.DiscreteDirection(ComposeTouchLayouts.MOTION_SOURCE_DPAD)) },
         secondaryDials = {
-            SecondaryButtonSelect()
+            // PurplePad: SELECT is at the bottom centre (CenterStartSelect)
             SecondaryButtonMenuPlaceholder(settings)
         },
     )
@@ -58,8 +55,8 @@ fun PadKitScope.GBRight(
             )
         },
         secondaryDials = {
-            SecondaryButtonStart()
-            SecondaryButtonMenu(settings)
+            // PurplePad: START is at the bottom centre (CenterStartSelect)
+            SecondaryButtonMenuPlaceholder(settings)
         },
     )
 }

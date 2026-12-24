@@ -10,7 +10,7 @@ import java.io.RandomAccessFile
  * (translated or patched games, .chd files, files outside a "psx"/"psp" folder...).
  */
 object PurplePadSystemGuess {
-    /** Returns PSX, PSP or null when the file is not a PS1/PSP game we can start. */
+    /** Returns the system, or null when the file is not a game we can start. */
     fun guess(file: File): SystemID? {
         return when (file.extension.lowercase()) {
             "cue", "chd", "m3u" -> SystemID.PSX
@@ -18,6 +18,13 @@ object PurplePadSystemGuess {
             // ("Track 02.bin"...) have no data header and are left out so they don't show up as games.
             "bin", "img" -> if (isPs1DataImage(file)) SystemID.PSX else null
             "cso" -> SystemID.PSP
+            "nes" -> SystemID.NES
+            "smc", "sfc" -> SystemID.SNES
+            "gb" -> SystemID.GB
+            "gbc" -> SystemID.GBC
+            "gba" -> SystemID.GBA
+            "n64", "z64", "v64" -> SystemID.N64
+            "nds" -> SystemID.NDS
             "iso" -> isoSystem(file)
             "pbp" -> if (containsAny(file, 512 * 1024, "PSISOIMG", "PSTITLEIMG")) SystemID.PSX else SystemID.PSP
             else -> null

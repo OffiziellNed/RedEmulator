@@ -44,16 +44,25 @@ object CheatRepository {
             .build()
     }
 
-    @Volatile private var indexes: Map<String, List<String>>? = null
+    private val indexes = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
 
-    fun supports(game: Game) = game.systemId == SystemID.PSX.dbname || game.systemId == SystemID.PSP.dbname
+    /** System -> libretro-database folder. The bundled name list is assets/cheats/<system>.txt. */
+    private val FOLDERS =
+        mapOf(
+            SystemID.PSX.dbname to "Sony - PlayStation",
+            SystemID.PSP.dbname to "Sony - PlayStation Portable",
+            SystemID.NES.dbname to "Nintendo - Nintendo Entertainment System",
+            SystemID.SNES.dbname to "Nintendo - Super Nintendo Entertainment System",
+            SystemID.GB.dbname to "Nintendo - Game Boy",
+            SystemID.GBC.dbname to "Nintendo - Game Boy Color",
+            SystemID.GBA.dbname to "Nintendo - Game Boy Advance",
+            SystemID.N64.dbname to "Nintendo - Nintendo 64",
+            SystemID.NDS.dbname to "Nintendo - Nintendo DS",
+        )
 
-    private fun systemFolder(game: Game) =
-        when (game.systemId) {
-            SystemID.PSX.dbname -> "Sony - PlayStation"
-            SystemID.PSP.dbname -> "Sony - PlayStation Portable"
-            else -> null
-        }
+    fun supports(game: Game) = game.systemId in FOLDERS
+
+    private fun systemFolder(game: Game) = FOLDERS[game.systemId]
 
     private fun cacheFile(
         context: Context,
@@ -84,7 +93,8 @@ object CheatRepository {
         game: Game,
     ): Boolean =
         withContext(Dispatchers.IO) {
-            val serial = GameSerial.of(context, game)
+            val isSony = game.systemId == SystemID.PSX.dbname || game.systemId == SystemID.PSP.dbname
+            val serial = if (isSony) GameSerial.of(context, game) else null
             val cheats =
                 when (game.systemId) {
                     SystemID.PSX.dbname -> serial?.let { duckstationCheats(context, it) }
@@ -111,9 +121,14 @@ object CheatRepository {
         game: Game,
     ): List<Cheat>? {
         val folder = systemFolder(game) ?: return null
-        val name = findFileName(context, game) ?: return null
-        val text = fetch("$RAW_BASE/${Uri.encode(folder)}/${Uri.encode(name)}.cht") ?: return null
-        return parse(text)
+        // Some lists only hold codes the emulator cannot take (RetroArch's own format): try the next one.
+        for (name in findFileNames(context, game).take(4)) {
+            val text = fetch("$RAW_BASE/${Uri.encode(folder)}/${Uri.encode(name)}.cht") ?: continue
+            // "(1-8)" and the like stand for a value to fill in by hand.
+            val cheats = parse(text).filterNot { it.code.contains('(') }
+            if (cheats.any { !it.isHeader }) return cheats
+        }
+        return null
     }
 
     // ---- PS1: DuckStation
@@ -249,6 +264,7 @@ object CheatRepository {
      * Text sent to the core for one cheat.
      * PS1: "AAAAAAAA VVVV" pairs joined by '+'; 32-bit writes (type 90, which PCSX does not know)
      * become two 16-bit writes (type 80). PSP: CWCheat lines joined by spaces.
+     * Nintendo: passed on as written, the way RetroArch does.
      */
     fun coreCode(
         game: Game,
@@ -308,24 +324,18 @@ object CheatRepository {
         context: Context,
         game: Game,
     ): List<String> {
-        val loaded =
-            indexes ?: run {
-                val map = mutableMapOf<String, List<String>>()
-                for ((systemId, asset) in listOf(SystemID.PSX.dbname to "cheats/psx.txt", SystemID.PSP.dbname to "cheats/psp.txt")) {
-                    map[systemId] =
-                        runCatching {
-                            context.assets.open(asset).bufferedReader().readLines().filter { it.isNotBlank() }
-                        }.getOrDefault(emptyList())
-                }
-                map.also { indexes = it }
-            }
-        return loaded[game.systemId].orEmpty()
+        return indexes.getOrPut(game.systemId) {
+            runCatching {
+                context.assets.open("cheats/${game.systemId}.txt").bufferedReader().readLines().filter { it.isNotBlank() }
+            }.getOrDefault(emptyList())
+        }
     }
 
-    private fun findFileName(
+    /** Cheat lists for this game, best match first. */
+    private fun findFileNames(
         context: Context,
         game: Game,
-    ): String? {
+    ): List<String> {
         val names = index(context, game)
         val wanted =
             listOf(game.title, game.fileName.substringBeforeLast('.'))
@@ -335,15 +345,15 @@ object CheatRepository {
             val wantedTags = regionTags(title)
             val matches = names.filter { key(it) == wantedKey }
             if (matches.isEmpty()) continue
-            return matches.maxWithOrNull(
+            return matches.sortedWith(
                 compareBy<String>(
                     { regionTags(it).intersect(wantedTags).size },
                     { if ("usa" in regionTags(it)) 1 else 0 },
                     { -it.length },
-                ),
+                ).reversed(),
             )
         }
-        return null
+        return emptyList()
     }
 
     private fun key(name: String): String =

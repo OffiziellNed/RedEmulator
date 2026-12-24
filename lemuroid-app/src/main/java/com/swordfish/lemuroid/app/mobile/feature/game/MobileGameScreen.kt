@@ -309,7 +309,15 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
 
 /** Red Emulator: pads whose START/SELECT sit at the bottom centre instead of on the dials. */
 private val CENTER_START_SELECT_PADS =
-    setOf(TouchControllerID.PSX, TouchControllerID.PSX_DUALSHOCK, TouchControllerID.PSP)
+    setOf(
+        TouchControllerID.PSX,
+        TouchControllerID.PSX_DUALSHOCK,
+        TouchControllerID.PSP,
+        TouchControllerID.NES,
+        TouchControllerID.SNES,
+        TouchControllerID.GB,
+        TouchControllerID.GBA,
+    )
 
 @Composable
 private fun PadContainer(modifier: Modifier = Modifier) {

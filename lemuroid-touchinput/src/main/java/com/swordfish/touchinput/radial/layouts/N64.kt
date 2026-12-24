@@ -10,7 +10,6 @@ import com.swordfish.touchinput.radial.controls.LemuroidControlFaceButtons
 import com.swordfish.touchinput.radial.layouts.shared.ComposeTouchLayouts
 import com.swordfish.touchinput.radial.layouts.shared.SecondaryAnalogLeft
 import com.swordfish.touchinput.radial.layouts.shared.SecondaryButtonL
-import com.swordfish.touchinput.radial.layouts.shared.SecondaryButtonMenu
 import com.swordfish.touchinput.radial.layouts.shared.SecondaryButtonMenuPlaceholder
 import com.swordfish.touchinput.radial.layouts.shared.SecondaryButtonR
 import com.swordfish.touchinput.radial.layouts.shared.SecondaryButtonStart
@@ -81,7 +80,7 @@ fun PadKitScope.N64Right(
                 allowDiagonals = false,
                 foreground = { LemuroidCrossForegroundAlternate(it) },
             )
-            SecondaryButtonMenu(settings)
+            SecondaryButtonMenuPlaceholder(settings)
         },
     )
 }

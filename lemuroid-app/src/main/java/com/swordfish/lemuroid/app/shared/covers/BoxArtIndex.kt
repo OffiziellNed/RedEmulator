@@ -25,18 +25,36 @@ object BoxArtIndex {
         val byKey: Map<String, List<String>>,
     )
 
-    @Volatile private var indexes: Map<String, Index>? = null
+    /** System -> (bundled list, libretro-thumbnails repo). */
+    private val SOURCES =
+        mapOf(
+            SystemID.PSX.dbname to ("boxarts/psx.txt" to "Sony_-_PlayStation"),
+            SystemID.PSP.dbname to ("boxarts/psp.txt" to "Sony_-_PlayStation_Portable"),
+            SystemID.NES.dbname to ("boxarts/nes.txt" to "Nintendo_-_Nintendo_Entertainment_System"),
+            SystemID.SNES.dbname to ("boxarts/snes.txt" to "Nintendo_-_Super_Nintendo_Entertainment_System"),
+            SystemID.GB.dbname to ("boxarts/gb.txt" to "Nintendo_-_Game_Boy"),
+            SystemID.GBC.dbname to ("boxarts/gbc.txt" to "Nintendo_-_Game_Boy_Color"),
+            SystemID.GBA.dbname to ("boxarts/gba.txt" to "Nintendo_-_Game_Boy_Advance"),
+            SystemID.N64.dbname to ("boxarts/n64.txt" to "Nintendo_-_Nintendo_64"),
+            SystemID.NDS.dbname to ("boxarts/nds.txt" to "Nintendo_-_Nintendo_DS"),
+        )
 
-    val isLoaded: Boolean get() = indexes != null
+    @Volatile private var indexes: Map<String, Index> = emptyMap()
 
-    /** Reads the bundled lists. Call off the main thread; cheap after the first time. */
-    fun load(context: Context) {
-        if (indexes != null) return
-        val loaded = mutableMapOf<String, Index>()
-        for ((systemId, asset, repo) in listOf(
-            Triple(SystemID.PSX.dbname, "boxarts/psx.txt", "Sony_-_PlayStation"),
-            Triple(SystemID.PSP.dbname, "boxarts/psp.txt", "Sony_-_PlayStation_Portable"),
-        )) {
+    /**
+     * Reads the bundled lists of these systems (only the ones in the library, to save memory).
+     * Call off the main thread. Returns true when something new was loaded.
+     */
+    @Synchronized
+    fun load(
+        context: Context,
+        systemIds: Set<String>,
+    ): Boolean {
+        val missing = systemIds.filter { it in SOURCES && it !in indexes }
+        if (missing.isEmpty()) return false
+        val loaded = indexes.toMutableMap()
+        for (systemId in missing) {
+            val (asset, repo) = SOURCES.getValue(systemId)
             val files = HashMap<String, String>()
             val byKey = HashMap<String, MutableList<String>>()
             runCatching {
@@ -50,9 +68,10 @@ object BoxArtIndex {
                     }
                 }
             }
-            if (files.isNotEmpty()) loaded[systemId] = Index(repo, files, byKey)
+            loaded[systemId] = Index(repo, files, byKey)
         }
         indexes = loaded
+        return true
     }
 
     /** Box art URL for this game, or null when nothing in the list resembles it. */
@@ -60,7 +79,7 @@ object BoxArtIndex {
         systemId: String,
         vararg names: String?,
     ): String? {
-        val index = indexes?.get(systemId) ?: return null
+        val index = indexes[systemId] ?: return null
         val wanted = names.filterNotNull().map { it.replace(THUMB_REPLACE, "_").trim() }.filter { it.isNotEmpty() }
 
         // 1. Exact file name.

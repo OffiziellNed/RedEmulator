@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.app.mobile.feature.gamemenu
 
+import com.swordfish.lemuroid.app.purplepad.PurplePadGameApplier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
@@ -119,7 +120,7 @@ fun GameMenuHomeScreen(
 
         // Screen mode
         var screenMode by remember { mutableStateOf(PurplePadGamePrefs.screenMode(context, game)) }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (PurplePadGameApplier.supportsScreenModes(game)) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = stringResource(R.string.purplepad_screen).uppercase(),
                 fontSize = 12.sp,
@@ -362,7 +363,7 @@ private fun GameMenuHomeLandscape(
 
     // Fixed height from the longest column, so the quick actions fill the left side exactly.
     val middleCount =
-        2 + (if (CheatRepository.supports(game)) 1 else 0) + (if (gameMenuRequest.fastForwardSupported) 1 else 0)
+        1 + (if (PurplePadGameApplier.supportsScreenModes(game)) 1 else 0) + (if (CheatRepository.supports(game)) 1 else 0) + (if (gameMenuRequest.fastForwardSupported) 1 else 0)
     val rightCount =
         1 +
             (if (gameMenuRequest.numDisks > 1) 1 else 0) +
@@ -450,9 +451,9 @@ private fun GameMenuHomeLandscape(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(gap),
         ) {
-            SectionLabel(stringResource(R.string.purplepad_section_screen), k)
+            SectionLabel(if (PurplePadGameApplier.supportsScreenModes(game)) stringResource(R.string.purplepad_section_screen) else "GAME", k)
             var screenMode by remember { mutableStateOf(PurplePadGamePrefs.screenMode(context, game)) }
-            Row(
+            if (PurplePadGameApplier.supportsScreenModes(game)) Row(
                 modifier =
                     Modifier
                         .fillMaxWidth()
